@@ -71,7 +71,17 @@
     "useAsOrigin": "انطلاق من هنا",
     "useAsDestination": "وجهة إلى هنا",
     "webglUnsupportedTitle": "تعذر تشغيل الخريطة التفاعلية",
-    "webglUnsupportedDesc": "هذا المتصفح أو الجهاز لا يدعم عرض الخرائط الرسومية. ما زال بإمكانك تصفح جميع الخطوط الـ 37 والمحطات ومخطط الرحلات."
+    "webglUnsupportedDesc": "هذا المتصفح أو الجهاز لا يدعم عرض الخرائط الرسومية. ما زال بإمكانك تصفح جميع الخطوط الـ 37 والمحطات ومخطط الرحلات.",
+    "styleButtonAria": "شكل الخريطة",
+    "stylePanelTitle": "شكل الخريطة",
+    "styleDefault": "افتراضي",
+    "styleGrayscale": "هادئ",
+    "styleContrast": "تباين عالٍ",
+    "styleSatellite": "قمر صناعي",
+    "styleSatelliteOnlineHint": "إنترنت",
+    "styleSatelliteOffline": "يتطلب إنترنت",
+    "buildings3dLabel": "مباني ثلاثية الأبعاد",
+    "buildings3dUnavailable": "غير متاح في وضع القمر الصناعي"
   },
   "planner": {
     "nearMeTitle": "أقرب محطة إليك",

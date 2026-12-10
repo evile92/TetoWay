@@ -71,7 +71,17 @@
     "useAsOrigin": "Start here",
     "useAsDestination": "Go here",
     "webglUnsupportedTitle": "Interactive map unavailable",
-    "webglUnsupportedDesc": "This browser or device does not support WebGL map rendering. You can still browse all 37 bus lines, stops, and trip routes."
+    "webglUnsupportedDesc": "This browser or device does not support WebGL map rendering. You can still browse all 37 bus lines, stops, and trip routes.",
+    "styleButtonAria": "Map style",
+    "stylePanelTitle": "Map style",
+    "styleDefault": "Default",
+    "styleGrayscale": "Minimal",
+    "styleContrast": "High Contrast",
+    "styleSatellite": "Satellite",
+    "styleSatelliteOnlineHint": "Internet",
+    "styleSatelliteOffline": "Requires internet",
+    "buildings3dLabel": "3D Buildings",
+    "buildings3dUnavailable": "Not available in Satellite view"
   },
   "planner": {
     "nearMeTitle": "Nearest bus stop",

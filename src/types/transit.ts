@@ -2,6 +2,8 @@ export type Lang = 'en' | 'ar';
 
 export type Theme = 'light' | 'dark';
 
+export type MapStylePreset = 'default' | 'grayscale' | 'contrast' | 'satellite';
+
 export type AppMode = 'explorer' | 'planner' | 'editor';
 
 export type LineCategory = 'urban' | 'regional';

@@ -5,6 +5,7 @@ import { LineBadge } from './components/BidiText';
 import { ContactFooter } from './components/ContactFooter';
 import { InstallModal } from './components/InstallModal';
 import { LineExplorer } from './components/LineExplorer';
+import { MapStyleControl } from './components/MapStyleControl';
 import { MobileBottomSheet } from './components/MobileBottomSheet';
 import { OfflineMapButton } from './components/OfflineMapButton';
 import { OfflineMapModal } from './components/OfflineMapModal';
@@ -27,6 +28,7 @@ import type {
   Lang,
   MapFocusTarget,
   MapPickMode,
+  MapStylePreset,
   OsmStop,
   SheetSnap,
   SiteConfig,
@@ -48,6 +50,8 @@ const TETOUAN_CENTER: [number, number] = [-5.365, 35.573];
 const THEME_STORAGE_KEY = 'tetoway-theme';
 const LANG_STORAGE_KEY = 'tetoway-lang';
 const FAVORITES_STORAGE_KEY = 'tetoway-favorites';
+const MAP_STYLE_STORAGE_KEY = 'tetoway-map-style';
+const MAP_3D_STORAGE_KEY = 'tetoway-map-3d';
 const DEFAULT_SITE_CONFIG: SiteConfig = {
   announcement: {
     enabled: false,
@@ -90,6 +94,31 @@ function readInitialFavorites(): string[] {
   }
 }
 
+function readInitialMapStyle(): MapStylePreset {
+  try {
+    const stored = window.localStorage.getItem(MAP_STYLE_STORAGE_KEY);
+    if (
+      stored === 'default' ||
+      stored === 'grayscale' ||
+      stored === 'contrast' ||
+      stored === 'satellite'
+    ) {
+      return stored;
+    }
+  } catch {
+    // Ignore storage errors in restricted browsing contexts
+  }
+  return 'default';
+}
+
+function readInitialBuildings3d(): boolean {
+  try {
+    return window.localStorage.getItem(MAP_3D_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [initialDeepLink] = useState(() => parseDeepLink(window.location.search));
   const [editorEnabled, setEditorEnabled] = useState(
@@ -108,6 +137,11 @@ export function App() {
 
   const [lang, setLang] = useState<Lang>(() => readInitialLang(initialDeepLink.lang));
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
+  const [mapStyle, setMapStyle] = useState<MapStylePreset>(readInitialMapStyle);
+  const [buildings3d, setBuildings3d] = useState<boolean>(readInitialBuildings3d);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
   const [favoriteIds, setFavoriteIds] = useState<string[]>(readInitialFavorites);
   const [mode, setMode] = useState<AppMode>(initialMode);
   const [lines, setLines] = useState<BusLine[]>([]);
@@ -188,6 +222,36 @@ export function App() {
       meta.setAttribute('content', theme === 'dark' ? '#05101C' : '#F2F7FA');
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MAP_STYLE_STORAGE_KEY, mapStyle);
+    } catch {
+      // Ignore storage errors in restricted browsing contexts
+    }
+  }, [mapStyle]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MAP_3D_STORAGE_KEY, String(buildings3d));
+    } catch {
+      // Ignore storage errors in restricted browsing contexts
+    }
+  }, [buildings3d]);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const effectiveMapStyle: MapStylePreset =
+    !isOnline && mapStyle === 'satellite' ? 'default' : mapStyle;
 
   const fetchTransitDataset = useCallback(async () => {
     const [linesRes, osmRes, loadedWalkGraph, configRes] = await Promise.all([
@@ -1040,9 +1104,21 @@ export function App() {
           rideActive={isRideActive}
         />
 
+        <MapStyleControl
+          lang={lang}
+          theme={theme}
+          mapStyle={effectiveMapStyle}
+          buildings3d={buildings3d}
+          isOnline={isOnline}
+          onChangeMapStyle={setMapStyle}
+          onToggleBuildings3d={() => setBuildings3d((prev) => !prev)}
+        />
+
         <TransitMap
           lang={lang}
           theme={theme}
+          mapStyle={effectiveMapStyle}
+          buildings3d={buildings3d}
           mode={mode === 'editor' && !adminUnlocked ? 'explorer' : mode}
           lines={lines}
           osmStops={osmStops}

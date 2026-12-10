@@ -21,6 +21,7 @@ import type {
   Lang,
   MapFocusTarget,
   MapPickMode,
+  MapStylePreset,
   NearMeResult,
   OsmStop,
   RideGpsPosition,
@@ -56,6 +57,8 @@ function detectWebGLSupport(): boolean {
 interface TransitMapProps {
   lang: Lang;
   theme: Theme;
+  mapStyle: MapStylePreset;
+  buildings3d: boolean;
   mode: AppMode;
   lines: BusLine[];
   osmStops: OsmStop[];
@@ -234,8 +237,13 @@ function buildStopPopupElement({
   return container;
 }
 
-function ensureSourcesAndLayers(map: MapLibreMap, theme: Theme): void {
+function ensureSourcesAndLayers(
+  map: MapLibreMap,
+  theme: Theme,
+  mapStyle: MapStylePreset,
+): void {
   const isLight = theme === 'light';
+  const isDarkBackdrop = theme === 'dark' || mapStyle === 'satellite';
 
   if (!map.getSource('network-lines-source')) {
     map.addSource('network-lines-source', {
@@ -256,7 +264,7 @@ function ensureSourcesAndLayers(map: MapLibreMap, theme: Theme): void {
       paint: {
         'line-color': ['get', 'color'],
         'line-width': 2.25,
-        'line-opacity': isLight ? 0.45 : 0.35,
+        'line-opacity': mapStyle === 'satellite' ? 0.55 : isLight ? 0.45 : 0.35,
       },
     });
   }
@@ -319,7 +327,7 @@ function ensureSourcesAndLayers(map: MapLibreMap, theme: Theme): void {
         'line-join': 'round',
       },
       paint: {
-        'line-color': isLight ? '#0155A6' : '#22D3EE',
+        'line-color': isDarkBackdrop ? '#22D3EE' : '#0155A6',
         'line-width': 3,
         'line-dasharray': [2, 2],
         'line-opacity': 0.95,
@@ -344,9 +352,9 @@ function ensureSourcesAndLayers(map: MapLibreMap, theme: Theme): void {
       },
       paint: {
         'circle-radius': 4.5,
-        'circle-color': isLight ? '#0155A6' : '#22D3EE',
+        'circle-color': isDarkBackdrop ? '#22D3EE' : '#0155A6',
         'circle-stroke-width': 1.5,
-        'circle-stroke-color': isLight ? '#FFFFFF' : '#05101C',
+        'circle-stroke-color': isDarkBackdrop ? '#05101C' : '#FFFFFF',
         'circle-opacity': 0.9,
       },
     });
@@ -356,6 +364,8 @@ function ensureSourcesAndLayers(map: MapLibreMap, theme: Theme): void {
 export function TransitMap({
   lang,
   theme,
+  mapStyle,
+  buildings3d,
   mode,
   lines,
   osmStops,
@@ -390,11 +400,15 @@ export function TransitMap({
   const popupRef = useRef<Popup | null>(null);
   const appliedThemeRef = useRef<Theme>(theme);
   const appliedLangRef = useRef<Lang>(lang);
+  const appliedMapStyleRef = useRef<MapStylePreset>(mapStyle);
+  const appliedBuildings3dRef = useRef<boolean>(buildings3d);
   const [styleRevision, setStyleRevision] = useState(0);
   const [mapUnavailable, setMapUnavailable] = useState(() => !detectWebGLSupport());
 
   const langRef = useRef(lang);
   const themeRef = useRef(theme);
+  const mapStyleRef = useRef(mapStyle);
+  const buildings3dRef = useRef(buildings3d);
   const linesRef = useRef(lines);
   const pickModeRef = useRef(pickMode);
   const rideActiveRef = useRef(Boolean(rideLeg));
@@ -409,6 +423,8 @@ export function TransitMap({
   useEffect(() => {
     langRef.current = lang;
     themeRef.current = theme;
+    mapStyleRef.current = mapStyle;
+    buildings3dRef.current = buildings3d;
     linesRef.current = lines;
     pickModeRef.current = pickMode;
     rideActiveRef.current = Boolean(rideLeg);
@@ -422,6 +438,8 @@ export function TransitMap({
   }, [
     lang,
     theme,
+    mapStyle,
+    buildings3d,
     lines,
     pickMode,
     rideLeg,
@@ -442,13 +460,21 @@ export function TransitMap({
 
     appliedThemeRef.current = themeRef.current;
     appliedLangRef.current = langRef.current;
+    appliedMapStyleRef.current = mapStyleRef.current;
+    appliedBuildings3dRef.current = buildings3dRef.current;
     let map: MapLibreMap;
     try {
       map = new MapLibreMap({
         container,
-        style: buildTetouanMapStyle(themeRef.current, langRef.current),
+        style: buildTetouanMapStyle(
+          themeRef.current,
+          langRef.current,
+          mapStyleRef.current,
+          buildings3dRef.current,
+        ),
         center: TETOUAN_CENTER,
         zoom: INITIAL_ZOOM,
+        pitch: buildings3dRef.current && mapStyleRef.current !== 'satellite' ? 50 : 0,
         attributionControl: { compact: true },
       });
     } catch {
@@ -456,10 +482,13 @@ export function TransitMap({
       return;
     }
 
-    map.addControl(new NavigationControl({ showCompass: true }), 'top-right');
+    map.addControl(
+      new NavigationControl({ showCompass: true, visualizePitch: true }),
+      'top-right',
+    );
 
     const handleStyleLoad = () => {
-      ensureSourcesAndLayers(map, themeRef.current);
+      ensureSourcesAndLayers(map, themeRef.current, mapStyleRef.current);
       setStyleRevision((r) => r + 1);
     };
 
@@ -575,17 +604,37 @@ export function TransitMap({
     };
   }, [mapUnavailable]);
 
-  // Switch Protomaps Light/Dark style and map label language
+  // Switch Protomaps style preset, 3D buildings, theme, and map label language
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (appliedThemeRef.current === theme && appliedLangRef.current === lang) {
+    if (
+      appliedThemeRef.current === theme &&
+      appliedLangRef.current === lang &&
+      appliedMapStyleRef.current === mapStyle &&
+      appliedBuildings3dRef.current === buildings3d
+    ) {
       return;
     }
     appliedThemeRef.current = theme;
     appliedLangRef.current = lang;
-    map.setStyle(buildTetouanMapStyle(theme, lang));
-  }, [theme, lang]);
+    appliedMapStyleRef.current = mapStyle;
+    appliedBuildings3dRef.current = buildings3d;
+    map.setStyle(buildTetouanMapStyle(theme, lang, mapStyle, buildings3d));
+  }, [theme, lang, mapStyle, buildings3d]);
+
+  // Smoothly tilt map when toggling 3D buildings
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (buildings3d && mapStyle !== 'satellite') {
+      if (map.getPitch() < 25) {
+        map.easeTo({ pitch: 50, duration: 400 });
+      }
+    } else if (map.getPitch() > 0) {
+      map.easeTo({ pitch: 0, duration: 350 });
+    }
+  }, [buildings3d, mapStyle]);
 
   // Update cursor when pickMode changes
   useEffect(() => {
@@ -621,10 +670,11 @@ export function TransitMap({
       Boolean(selectedLine && mode !== 'planner') ||
       Boolean(activeItinerary && mode === 'planner');
 
-    const baseOpacity = theme === 'light' ? 0.45 : 0.35;
+    const baseOpacity =
+      mapStyle === 'satellite' ? 0.55 : theme === 'light' ? 0.45 : 0.35;
     map.setPaintProperty('network-lines-layer', 'line-opacity', isFocused ? 0.14 : baseOpacity);
     map.setPaintProperty('network-lines-layer', 'line-width', isFocused ? 1.5 : 2.25);
-  }, [styleRevision, theme, rideLeg, selectedLine, activeItinerary, mode]);
+  }, [styleRevision, theme, mapStyle, rideLeg, selectedLine, activeItinerary, mode]);
 
   // Update active route(s)
   useEffect(() => {
