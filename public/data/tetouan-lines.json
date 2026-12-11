@@ -14027,8 +14027,8 @@
         "id": "L8B_S14",
         "order": 14,
         "hub_key": null,
-        "name_en": "University Hospital (CHU)",
-        "name_ar": "المستشفى الجامعي",
+        "name_en": "Hôpital des Spécialités",
+        "name_ar": "المستشفى الجهوي للتخصصات",
         "lat": 35.583004,
         "lng": -5.333021
       },
@@ -14045,8 +14045,8 @@
         "id": "L8B_S16",
         "order": 16,
         "hub_key": null,
-        "name_en": "Mosquée Mohammed VI",
-        "name_ar": "مسجد محمد السادس",
+        "name_en": "Clinique Mohammed VI",
+        "name_ar": "مصحة محمد السادس",
         "lat": 35.58744,
         "lng": -5.337648
       },
