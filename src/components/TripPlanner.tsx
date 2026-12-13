@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowUpDown,
   Briefcase,
   Clock,
@@ -39,6 +40,7 @@ import {
 } from '../utils/savedPlaces';
 import { buildOfflineSearchPlaces, formatSelectedPointLabel } from '../utils/stopSearch';
 import { formatDistanceKm } from '../utils/transitGeo';
+import { getLineServiceStatus } from '../utils/transitSchedule';
 import { BidiText, LineBadge } from './BidiText';
 import { ShareButton } from './ShareButton';
 import { StopSearchInput } from './StopSearchInput';
@@ -85,7 +87,9 @@ export function TripPlanner({
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const [locating, setLocating] = useState(false);
+  const [originLocating, setOriginLocating] = useState(false);
   const [geoError, setGeoError] = useState(false);
+  const [now, setNow] = useState(() => new Date());
   const [savedPlaces, setSavedPlaces] = useState<SavedPlacesMap>(readSavedPlaces);
   const [editingSlot, setEditingSlot] = useState<SavedPlaceSlot | null>(null);
   const [commuteSlotLocating, setCommuteSlotLocating] = useState<SavedPlaceSlot | null>(null);
@@ -95,6 +99,11 @@ export function TripPlanner({
     const handleSync = () => setSavedPlaces(readSavedPlaces());
     window.addEventListener(SAVED_PLACES_EVENT, handleSync);
     return () => window.removeEventListener(SAVED_PLACES_EVENT, handleSync);
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
   }, []);
 
   const savedSlotConfigs: Array<{
@@ -134,6 +143,31 @@ export function TripPlanner({
       },
       () => {
         setLocating(false);
+        setGeoError(true);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
+    );
+  }
+
+  function handleGeolocateOrigin() {
+    setGeoError(false);
+    if (!('geolocation' in navigator)) {
+      setGeoError(true);
+      return;
+    }
+
+    setOriginLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setOriginLocating(false);
+        onSetPickMode('none');
+        onSetOriginPoint({
+          lng: pos.coords.longitude,
+          lat: pos.coords.latitude,
+        });
+      },
+      () => {
+        setOriginLocating(false);
         setGeoError(true);
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
@@ -588,6 +622,21 @@ export function TripPlanner({
 
             <button
               type="button"
+              onClick={handleGeolocateOrigin}
+              disabled={originLocating}
+              data-testid="trip-origin-gps"
+              title={t.planner.useMyLocationOrigin}
+              aria-label={t.planner.useMyLocationOrigin}
+              className="shrink-0 px-2.5 py-2 rounded-md text-xs font-medium border bg-[#F4F8FB] border-[#DCE6EE] hover:border-[#B6CBD9] text-[#0155A6] dark:bg-[#0D2236] dark:border-[#183550] dark:hover:border-[#254E74] dark:text-[#38BDF8] disabled:opacity-60 transition-colors cursor-pointer inline-flex items-center justify-center"
+            >
+              <Navigation
+                className={`w-3.5 h-3.5 ${originLocating ? 'animate-pulse' : ''}`}
+                strokeWidth={1.75}
+              />
+            </button>
+
+            <button
+              type="button"
               onClick={() =>
                 onSetPickMode(pickMode === 'trip_origin' ? 'none' : 'trip_origin')
               }
@@ -695,6 +744,19 @@ export function TripPlanner({
           <div className="space-y-2 pt-1">
             {itineraries.map((itinerary, idx) => {
               const active = idx === selectedItineraryIndex;
+              const legStatuses = itinerary.legs.map((leg) => ({
+                line: leg.line,
+                status: getLineServiceStatus(
+                  leg.line.first_departure,
+                  leg.line.last_departure,
+                  now,
+                ),
+              }));
+              const endedLeg = legStatuses.find((entry) => entry.status && !entry.status.isActive);
+              const endingSoonLeg = !endedLeg
+                ? legStatuses.find((entry) => entry.status && entry.status.isEndingSoon)
+                : undefined;
+
               return (
                 <div
                   key={`${itinerary.type}-${itinerary.legs.map((l) => l.line.id).join('-')}-${idx}`}
@@ -767,6 +829,54 @@ export function TripPlanner({
                     </div>
                   </div>
 
+                  {/* Service Hours Status Warning */}
+                  {(endedLeg?.status || endingSoonLeg?.status) && (
+                    <div
+                      data-testid={`itinerary-service-alert-${idx}`}
+                      className={`px-3 py-1.5 border-b text-[10px] font-medium flex items-center justify-between gap-2 ${
+                        endedLeg
+                          ? 'bg-rose-50/80 border-rose-200/80 text-rose-800 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-300'
+                          : 'bg-amber-50/80 border-amber-200/80 text-amber-800 dark:bg-amber-950/40 dark:border-amber-900/60 dark:text-amber-300'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <AlertTriangle className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                        {endedLeg?.status ? (
+                          <span className="inline-flex items-center gap-1 flex-wrap">
+                            <span dir="ltr" className="font-bold">
+                              {endedLeg.line.number}
+                            </span>
+                            <span>·</span>
+                            <span>{t.explorer.serviceEnded}</span>
+                            <span>·</span>
+                            <span>{t.explorer.serviceStarts}</span>
+                            <span dir="ltr" className="tabular-nums font-semibold">
+                              {endedLeg.status.firstDeparture}
+                            </span>
+                          </span>
+                        ) : endingSoonLeg?.status ? (
+                          <span className="inline-flex items-center gap-1 flex-wrap">
+                            <span dir="ltr" className="font-bold">
+                              {endingSoonLeg.line.number}
+                            </span>
+                            <span>·</span>
+                            {endingSoonLeg.status.minutesUntilEnd === 0 ? (
+                              <span>{t.explorer.lastBusNow}</span>
+                            ) : (
+                              <>
+                                <span>{t.explorer.lastBusIn}</span>
+                                <span dir="ltr" className="tabular-nums font-semibold">
+                                  {endingSoonLeg.status.minutesUntilEnd}
+                                </span>
+                                <span>{t.explorer.minutesUnit}</span>
+                              </>
+                            )}
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  )}
+
                   {/* Step-by-step legs */}
                   <div className="divide-y divide-[#E6EFF5] dark:divide-[#152D44] text-[11px]">
                     <div className="px-3 py-1.5 flex items-center justify-between text-[#526D82] dark:text-[#85A3BC]">
@@ -834,7 +944,7 @@ export function TripPlanner({
                         </div>
 
                         {itinerary.type === 'transfer' && legIdx === 0 && (
-                          <div className="pt-1 text-amber-700 dark:text-amber-300 flex items-center gap-1 font-medium">
+                          <div className="pt-1 text-amber-700 dark:text-amber-300 flex items-center flex-wrap gap-1 font-medium">
                             <Repeat className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                             <span>{t.planner.transferAt}:</span>
                             <BidiText
@@ -845,6 +955,14 @@ export function TripPlanner({
                               }
                               className="font-semibold"
                             />
+                            {itinerary.transferWalkMeters && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#526D82] dark:text-[#85A3BC] tabular-nums shrink-0">
+                                <span>·</span>
+                                <Footprints className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                                <span dir="ltr">{itinerary.transferWalkMeters}</span>
+                                <span>{t.planner.metersUnit}</span>
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>

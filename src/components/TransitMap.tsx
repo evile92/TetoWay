@@ -237,6 +237,38 @@ function buildStopPopupElement({
   return container;
 }
 
+function ensureDirectionArrowImage(map: MapLibreMap): void {
+  if (map.hasImage('route-direction-arrow')) return;
+  const size = 28;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.beginPath();
+  ctx.moveTo(9, 6);
+  ctx.lineTo(19, 14);
+  ctx.lineTo(9, 22);
+  ctx.strokeStyle = 'rgba(4, 22, 38, 0.55)';
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(9, 6);
+  ctx.lineTo(19, 14);
+  ctx.lineTo(9, 22);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  map.addImage('route-direction-arrow', imgData, { pixelRatio: 2 });
+}
+
 function ensureSourcesAndLayers(
   map: MapLibreMap,
   theme: Theme,
@@ -306,6 +338,29 @@ function ensureSourcesAndLayers(
         'line-color': ['get', 'color'],
         'line-width': 4,
         'line-opacity': 1,
+      },
+    });
+  }
+
+  ensureDirectionArrowImage(map);
+
+  if (!map.getLayer('active-routes-arrows')) {
+    map.addLayer({
+      id: 'active-routes-arrows',
+      type: 'symbol',
+      source: 'active-routes-source',
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 75,
+        'icon-image': 'route-direction-arrow',
+        'icon-size': 0.85,
+        'icon-rotation-alignment': 'map',
+        'icon-keep-upright': false,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': 0.95,
       },
     });
   }
@@ -402,6 +457,7 @@ export function TransitMap({
   const appliedLangRef = useRef<Lang>(lang);
   const appliedMapStyleRef = useRef<MapStylePreset>(mapStyle);
   const appliedBuildings3dRef = useRef<boolean>(buildings3d);
+  const lastAppliedFocusSeqRef = useRef<number>(0);
   const [styleRevision, setStyleRevision] = useState(0);
   const [mapUnavailable, setMapUnavailable] = useState(() => !detectWebGLSupport());
 
@@ -599,6 +655,7 @@ export function TransitMap({
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       stopMarkersMap.clear();
+      lastAppliedFocusSeqRef.current = 0;
       map.remove();
       mapRef.current = null;
     };
@@ -704,20 +761,27 @@ export function TransitMap({
         })),
       });
     } else if (mode !== 'planner' && selectedLine) {
+      const orientedGeometry =
+        direction === 'inbound'
+          ? {
+              type: 'LineString' as const,
+              coordinates: [...selectedLine.geometry.coordinates].reverse(),
+            }
+          : selectedLine.geometry;
       source.setData({
         type: 'FeatureCollection',
         features: [
           {
             type: 'Feature',
             properties: { id: selectedLine.id, color: selectedLine.color },
-            geometry: selectedLine.geometry,
+            geometry: orientedGeometry,
           },
         ],
       });
     } else {
       source.setData({ type: 'FeatureCollection', features: [] });
     }
-  }, [styleRevision, mode, rideLeg, selectedLine, activeItinerary]);
+  }, [styleRevision, mode, rideLeg, selectedLine, activeItinerary, direction]);
 
   // Update dashed walking paths (Near Me + Trip Planner)
   useEffect(() => {
@@ -1182,6 +1246,8 @@ export function TransitMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || styleRevision === 0 || !focusTarget) return;
+    if (focusTarget.seq === lastAppliedFocusSeqRef.current) return;
+    lastAppliedFocusSeqRef.current = focusTarget.seq;
 
     if (focusTarget.bounds) {
       const isMobile = window.innerWidth < 768;

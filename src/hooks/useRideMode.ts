@@ -29,6 +29,8 @@ import {
   getInitialRideProgress,
 } from '../utils/rideTracker';
 
+const GPS_TIMEOUT_GRACE_MS = 45_000;
+
 export interface UseRideModeResult {
   session: RideSession | null;
   activeLeg: RideLegPlan | null;
@@ -72,6 +74,7 @@ export function useRideMode(lang: Lang): UseRideModeResult {
   const progressRef = useRef<RideProgress | null>(progress);
   const gpsPositionRef = useRef<RideGpsPosition | null>(gpsPosition);
   const lastStopIndexRef = useRef<number | null>(null);
+  const lastGpsFixAtRef = useRef<number>(0);
   const firedAlertsRef = useRef<Set<RideAlertStage>>(new Set());
 
   useEffect(() => {
@@ -135,6 +138,7 @@ export function useRideMode(lang: Lang): UseRideModeResult {
           timestamp: pos.timestamp || Date.now(),
         };
 
+        lastGpsFixAtRef.current = Date.now();
         setGpsPosition(nextPos);
         setGpsStatus('tracking');
 
@@ -152,9 +156,16 @@ export function useRideMode(lang: Lang): UseRideModeResult {
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
           setGpsStatus('denied');
-        } else {
-          setGpsStatus('error');
+          return;
         }
+        if (
+          err.code === err.TIMEOUT &&
+          lastGpsFixAtRef.current > 0 &&
+          Date.now() - lastGpsFixAtRef.current < GPS_TIMEOUT_GRACE_MS
+        ) {
+          return;
+        }
+        setGpsStatus('error');
       },
       {
         enableHighAccuracy: true,
@@ -210,6 +221,7 @@ export function useRideMode(lang: Lang): UseRideModeResult {
     unlockRideAudio();
     firedAlertsRef.current.clear();
     lastStopIndexRef.current = null;
+    lastGpsFixAtRef.current = 0;
 
     const firstLeg = nextSession.legs[nextSession.activeLegIndex] ?? null;
     const initialProgress = firstLeg ? getInitialRideProgress(firstLeg) : null;
@@ -253,6 +265,7 @@ export function useRideMode(lang: Lang): UseRideModeResult {
     cancelRideSpeech();
     firedAlertsRef.current.clear();
     lastStopIndexRef.current = null;
+    lastGpsFixAtRef.current = 0;
     sessionRef.current = null;
     activeLegRef.current = null;
     progressRef.current = null;

@@ -190,9 +190,15 @@ function safeSliceLine(
     );
 
     if (sliced.geometry.coordinates.length >= 2) {
+      const coords = sliced.geometry.coordinates as [number, number][];
+      const first = coords[0];
+      const last = coords[coords.length - 1];
+      const forward =
+        haversineMeters(startStop.lng, startStop.lat, first[0], first[1]) <=
+        haversineMeters(startStop.lng, startStop.lat, last[0], last[1]);
       return {
         type: 'LineString',
-        coordinates: sliced.geometry.coordinates as [number, number][],
+        coordinates: forward ? coords : [...coords].reverse(),
       };
     }
   } catch {

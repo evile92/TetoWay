@@ -444,14 +444,22 @@ export function loadWalkGraph(): Promise<WalkGraph | null> {
     loadingPromise = fetch(WALK_GRAPH_URL)
       .then((res) => (res.ok ? res.arrayBuffer() : null))
       .then((buf) => {
-        if (!buf) return null;
+        if (!buf) {
+          loadingPromise = null;
+          return null;
+        }
         const parsed = parseWalkGraphBuffer(buf);
         if (parsed) {
           cachedGraph = parsed;
+        } else {
+          loadingPromise = null;
         }
         return parsed;
       })
-      .catch(() => null);
+      .catch(() => {
+        loadingPromise = null;
+        return null;
+      });
   }
   return loadingPromise;
 }

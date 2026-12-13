@@ -45,10 +45,29 @@ export function MobileBottomSheet({
         : 'h-[84dvh]';
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.target instanceof Element && e.target.closest('button, a, input, select')) {
+      return;
+    }
     dragStartY.current = e.clientY;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors on unsupported synthetic events
+    }
+  }
+
+  function releaseCapture(e: ReactPointerEvent<HTMLDivElement>) {
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore pointer capture release errors
+    }
   }
 
   function handlePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
+    releaseCapture(e);
     if (dragStartY.current === null) return;
     const deltaY = e.clientY - dragStartY.current;
     dragStartY.current = null;
@@ -62,6 +81,11 @@ export function MobileBottomSheet({
       if (snap === 'expanded') onChangeSnap('half');
       else if (snap === 'half') onChangeSnap('collapsed');
     }
+  }
+
+  function handlePointerCancel(e: ReactPointerEvent<HTMLDivElement>) {
+    releaseCapture(e);
+    dragStartY.current = null;
   }
 
   function cycleSnap() {
@@ -79,6 +103,7 @@ export function MobileBottomSheet({
       <div
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         className="shrink-0 px-3.5 pt-2 pb-2 border-b border-[#DCE6EE] dark:border-[#183550] touch-none"
       >
         <div className="flex justify-center mb-1.5">

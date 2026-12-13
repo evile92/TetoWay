@@ -38,6 +38,8 @@ import { BidiText, LineBadge } from './BidiText';
 
 type AdminTab = 'stops' | 'settings' | 'banner';
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
 interface RouteEditorProps {
   lang: Lang;
   lines: BusLine[];
@@ -215,8 +217,9 @@ export function RouteEditor({
 
   function handleCreateNewLine() {
     const existingNums = new Set(lines.map((l) => Number.parseInt(l.number, 10)));
+    const existingIds = new Set(lines.map((l) => l.id));
     let nextNum = 37;
-    while (existingNums.has(nextNum)) {
+    while (existingNums.has(nextNum) || existingIds.has(`L${nextNum}`)) {
       nextNum += 1;
     }
     const newId = `L${nextNum}`;
@@ -276,12 +279,26 @@ export function RouteEditor({
 
   async function handlePublishToGithub() {
     if (!token) return;
+    const shouldPublishLines = hasUnsavedLines || !hasUnsavedBanner;
+    if (shouldPublishLines) {
+      const hasInvalidLine = lines.some(
+        (line) =>
+          !line.number.trim() ||
+          !HEX_COLOR_RE.test(line.color) ||
+          line.stops.length < 2,
+      );
+      if (hasInvalidLine) {
+        setStatusMsg({ type: 'err', text: t.editor.errInvalidLineData });
+        return;
+      }
+    }
+
     setPublishing(true);
     setStatusMsg(null);
     try {
       await publishAdminChangesToGithub({
         token,
-        lines: hasUnsavedLines || !hasUnsavedBanner ? lines : undefined,
+        lines: shouldPublishLines ? lines : undefined,
         siteConfig: hasUnsavedBanner ? siteConfig : undefined,
         commitNote: `Line ${selectedLine.number}`,
       });
@@ -376,7 +393,7 @@ export function RouteEditor({
 
         <div className="rounded-xl border border-[#DCE6EE] dark:border-[#183550] p-3.5 space-y-2.5 text-[11px] text-[#4A657A] dark:text-[#85A3BC]">
           <a
-            href="https://github.com/settings/tokens/new?scopes=repo&description=TetoWay+Admin"
+            href="https://github.com/settings/personal-access-tokens/new"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 font-semibold text-[#0155A6] dark:text-[#38BDF8] hover:underline"
@@ -822,7 +839,7 @@ export function RouteEditor({
             <div className="flex items-center gap-2">
               <input
                 type="color"
-                value={selectedLine.color}
+                value={HEX_COLOR_RE.test(selectedLine.color) ? selectedLine.color : '#0284C7'}
                 onChange={(e) => markLineUpdated({ ...selectedLine, color: e.target.value })}
                 className="w-9 h-8 rounded border border-[#DCE6EE] dark:border-[#183550] cursor-pointer bg-transparent"
               />

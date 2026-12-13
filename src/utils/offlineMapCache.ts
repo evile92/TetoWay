@@ -180,14 +180,10 @@ export async function isOfflineMapCached(): Promise<boolean> {
   if (!supportsOfflineMapCache()) return false;
   try {
     const cache = await window.caches.open(OFFLINE_MAP_CACHE);
-    const tileMatch = await cache.match(TILE_URL);
-    const keyFontMatch = await cache.match(
-      `/fonts/${encodeURIComponent('Noto Sans Regular')}/0-255.pbf`,
+    const matches = await Promise.all(
+      OFFLINE_MAP_ASSETS.map((url) => cache.match(url)),
     );
-    const arFontMatch = await cache.match(
-      `/fonts/${encodeURIComponent('Noto Sans Regular')}/1536-1791.pbf`,
-    );
-    return Boolean(tileMatch && keyFontMatch && arFontMatch);
+    return matches.every(Boolean);
   } catch {
     return false;
   }

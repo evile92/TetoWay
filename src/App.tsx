@@ -124,6 +124,7 @@ export function App() {
   const [editorEnabled, setEditorEnabled] = useState(
     () => initialDeepLink.editorAccess || Boolean(readStoredAdminToken()),
   );
+  const [editorUrlActive, setEditorUrlActive] = useState(() => initialDeepLink.editorAccess);
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [hasUnsavedLines, setHasUnsavedLines] = useState(false);
   const initialMode: AppMode =
@@ -172,6 +173,9 @@ export function App() {
   const [reportTargetLine, setReportTargetLine] = useState<BusLine | null>(null);
 
   const [mobileSnap, setMobileSnap] = useState<SheetSnap>('half');
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true,
+  );
   const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
   const focusSeqRef = useRef(1);
   const deepLinkHydratedRef = useRef(false);
@@ -247,6 +251,18 @@ export function App() {
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mediaQuery = window.matchMedia('(min-width: 768px)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsDesktop(event.matches);
+    };
+    mediaQuery.addEventListener('change', handleChange);
+    return () => {
+      mediaQuery.removeEventListener('change', handleChange);
     };
   }, []);
 
@@ -445,7 +461,7 @@ export function App() {
         destinationPoint,
         nearMePoint,
         selectedItineraryIndex,
-        editorEnabled: initialDeepLink.editorAccess || mode === 'editor',
+        editorEnabled: editorUrlActive || mode === 'editor',
       },
       { includeEditor: true },
     );
@@ -463,7 +479,7 @@ export function App() {
     destinationPoint,
     nearMePoint,
     selectedItineraryIndex,
-    initialDeepLink.editorAccess,
+    editorUrlActive,
   ]);
 
   // Update document title and meta description dynamically for shareable deep links & SEO
@@ -544,19 +560,17 @@ export function App() {
 
   const handleDeleteLine = useCallback(
     (lineId: string) => {
+      const remaining = lines.filter((l) => l.id !== lineId);
+      const nextLine = remaining[0] ?? null;
       setHasUnsavedLines(true);
-      setLines((prev) => {
-        const remaining = prev.filter((l) => l.id !== lineId);
-        const nextLine = remaining[0] ?? null;
-        setSelectedLineId(nextLine ? nextLine.id : null);
-        if (nextLine) {
-          const bounds = getBboxForCoordinates(nextLine.geometry.coordinates);
-          if (bounds) triggerFocus({ bounds });
-        }
-        return remaining;
-      });
+      setLines(remaining);
+      setSelectedLineId(nextLine ? nextLine.id : null);
+      if (nextLine) {
+        const bounds = getBboxForCoordinates(nextLine.geometry.coordinates);
+        if (bounds) triggerFocus({ bounds });
+      }
     },
-    [triggerFocus],
+    [lines, triggerFocus],
   );
 
   const handleAdminUnlockChange = useCallback((unlocked: boolean) => {
@@ -569,10 +583,9 @@ export function App() {
   const handleExitAdmin = useCallback(() => {
     setPickMode('none');
     setMode('explorer');
-    if (!initialDeepLink.editorAccess) {
-      setEditorEnabled(false);
-    }
-  }, [initialDeepLink.editorAccess]);
+    setEditorEnabled(false);
+    setEditorUrlActive(false);
+  }, []);
 
   const handleEditorDragStop = useCallback(
     (stopIndex: number, lng: number, lat: number) => {
@@ -935,7 +948,8 @@ export function App() {
       className="relative w-full h-[100dvh] flex bg-[#F2F7FA] dark:bg-[#05101C] text-[#041626] dark:text-[#EFF6FA] overflow-hidden"
     >
       {/* Desktop Fixed Sidebar (>= 768px) */}
-      <aside className="hidden md:flex md:w-[390px] lg:w-[410px] md:shrink-0 h-[100dvh] bg-white dark:bg-[#081828] border-e border-[#DCE6EE] dark:border-[#183550] flex-col z-20">
+      {isDesktop && (
+        <aside className="hidden md:flex md:w-[390px] lg:w-[410px] md:shrink-0 h-[100dvh] bg-white dark:bg-[#081828] border-e border-[#DCE6EE] dark:border-[#183550] flex-col z-20">
         {/* Sidebar Brand Header + Primary Tabs */}
         <div className="px-4 pt-3.5 border-b border-[#DCE6EE] dark:border-[#183550] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -977,7 +991,14 @@ export function App() {
                 />
               )}
               <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded border bg-[#EEF5F9] dark:bg-[#0D2236] border-[#DCE6EE] dark:border-[#183550] text-[#0155A6] dark:text-[#34D399] tabular-nums">
-                {t.app.networkBadge}
+                {lines.length > 0 ? (
+                  <span className="inline-flex items-center gap-1">
+                    <span dir="ltr">{lines.length}</span>
+                    <span>{t.app.linesCountUnit}</span>
+                  </span>
+                ) : (
+                  t.app.networkBadge
+                )}
               </span>
             </div>
           </div>
@@ -1079,7 +1100,8 @@ export function App() {
         </div>
 
         <ContactFooter lang={lang} onOpenReport={() => handleOpenReport()} />
-      </aside>
+        </aside>
+      )}
 
       {/* Main Map Area */}
       <main className="relative flex-1 min-w-0 h-[100dvh]">
@@ -1144,40 +1166,42 @@ export function App() {
         />
 
         {/* Mobile Collapsible Bottom Sheet (< 768px) */}
-        <MobileBottomSheet
-          lang={lang}
-          mode={mode}
-          onChangeMode={handleChangeMode}
-          snap={mobileSnap}
-          onChangeSnap={setMobileSnap}
-          offlineSupported={offlineMap.supported}
-          isOfflineCached={offlineMap.isCached}
-          onOpenOfflineModal={offlineMap.openModal}
-          onOpenReport={() => handleOpenReport()}
-          rideHeader={mobileRideHeader}
-        >
-          {loading ? (
-            <div className="flex items-center justify-center h-full p-6">
-              <p className="text-xs text-[#4A657A] dark:text-[#85A3BC]">{t.app.loading}</p>
-            </div>
-          ) : loadError ? (
-            <div className="flex flex-col items-center justify-center h-full p-6 gap-2">
-              <p className="text-xs text-rose-600 dark:text-rose-400">{t.app.loadError}</p>
-              <button
-                type="button"
-                onClick={() => void handleRetryLoad()}
-                className="px-3 py-1.5 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] text-xs font-medium text-[#041626] dark:text-[#EFF6FA]"
-              >
-                {t.app.retry}
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-col h-full min-h-0">
-              {announcementBanner}
-              <div className="flex-1 min-h-0 overflow-hidden">{panelContent}</div>
-            </div>
-          )}
-        </MobileBottomSheet>
+        {!isDesktop && (
+          <MobileBottomSheet
+            lang={lang}
+            mode={mode}
+            onChangeMode={handleChangeMode}
+            snap={mobileSnap}
+            onChangeSnap={setMobileSnap}
+            offlineSupported={offlineMap.supported}
+            isOfflineCached={offlineMap.isCached}
+            onOpenOfflineModal={offlineMap.openModal}
+            onOpenReport={() => handleOpenReport()}
+            rideHeader={mobileRideHeader}
+          >
+            {loading ? (
+              <div className="flex items-center justify-center h-full p-6">
+                <p className="text-xs text-[#4A657A] dark:text-[#85A3BC]">{t.app.loading}</p>
+              </div>
+            ) : loadError ? (
+              <div className="flex flex-col items-center justify-center h-full p-6 gap-2">
+                <p className="text-xs text-rose-600 dark:text-rose-400">{t.app.loadError}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleRetryLoad()}
+                  className="px-3 py-1.5 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] text-xs font-medium text-[#041626] dark:text-[#EFF6FA]"
+                >
+                  {t.app.retry}
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col h-full min-h-0">
+                {announcementBanner}
+                <div className="flex-1 min-h-0 overflow-hidden">{panelContent}</div>
+              </div>
+            )}
+          </MobileBottomSheet>
+        )}
       </main>
 
       <InstallModal
