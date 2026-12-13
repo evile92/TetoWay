@@ -183,6 +183,21 @@ export function App() {
   const offlineMap = useOfflineMap();
   const ride = useRideMode(lang);
 
+  const canDismissWithBack =
+    reportModalOpen ||
+    offlineMap.modalOpen ||
+    pwa.showGuideModal ||
+    pickMode !== 'none' ||
+    (mode === 'explorer' && selectedLineId !== null) ||
+    (!isDesktop && mobileSnap !== 'collapsed');
+
+  const hasBackTrapRef = useRef<boolean>(
+    typeof window !== 'undefined' &&
+      Boolean((window.history.state as { tetowayBackTrap?: boolean } | null)?.tetowayBackTrap),
+  );
+  const ignoringOwnBackRef = useRef(false);
+  const backDismissRef = useRef<() => void>(() => {});
+
   const t = TRANSLATIONS[lang];
   const dir = getDir(lang);
 
@@ -467,7 +482,7 @@ export function App() {
     );
     const nextUrl = `${window.location.pathname}${nextSearch}`;
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
-      window.history.replaceState(null, '', nextUrl);
+      window.history.replaceState(window.history.state, '', nextUrl);
     }
   }, [
     loading,
@@ -480,6 +495,74 @@ export function App() {
     nearMePoint,
     selectedItineraryIndex,
     editorUrlActive,
+  ]);
+
+  useEffect(() => {
+    backDismissRef.current = () => {
+      if (reportModalOpen) {
+        setReportModalOpen(false);
+      } else if (offlineMap.modalOpen) {
+        offlineMap.closeModal();
+      } else if (pwa.showGuideModal) {
+        pwa.closeGuideModal();
+      } else if (pickMode !== 'none') {
+        setPickMode('none');
+      } else if (mode === 'explorer' && selectedLineId !== null) {
+        setSelectedLineId(null);
+      } else if (!isDesktop && mobileSnap !== 'collapsed') {
+        setMobileSnap('collapsed');
+      }
+    };
+  }, [
+    reportModalOpen,
+    offlineMap,
+    pwa,
+    pickMode,
+    mode,
+    selectedLineId,
+    isDesktop,
+    mobileSnap,
+  ]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (ignoringOwnBackRef.current) {
+        ignoringOwnBackRef.current = false;
+        return;
+      }
+      hasBackTrapRef.current = Boolean(
+        (window.history.state as { tetowayBackTrap?: boolean } | null)?.tetowayBackTrap,
+      );
+      backDismissRef.current();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (canDismissWithBack) {
+      if (!hasBackTrapRef.current) {
+        window.history.pushState({ tetowayBackTrap: true }, '', window.location.href);
+        hasBackTrapRef.current = true;
+      }
+    } else if (hasBackTrapRef.current) {
+      hasBackTrapRef.current = false;
+      if ((window.history.state as { tetowayBackTrap?: boolean } | null)?.tetowayBackTrap) {
+        ignoringOwnBackRef.current = true;
+        window.history.back();
+      }
+    }
+  }, [
+    canDismissWithBack,
+    reportModalOpen,
+    offlineMap.modalOpen,
+    pwa.showGuideModal,
+    pickMode,
+    mode,
+    selectedLineId,
+    isDesktop,
+    mobileSnap,
   ]);
 
   // Update document title and meta description dynamically for shareable deep links & SEO
