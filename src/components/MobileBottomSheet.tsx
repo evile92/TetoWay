@@ -25,22 +25,25 @@ interface MobileBottomSheetProps {
   children: ReactNode;
 }
 
-function isInsideScrollableArea(target: EventTarget | null, boundary: HTMLElement): boolean {
+function findScrollableAncestor(
+  target: EventTarget | null,
+  boundary: HTMLElement,
+): HTMLElement | 'form' | null {
   let el: Element | null = target instanceof Element ? target : null;
   while (el && el !== boundary) {
     const tag = el.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-      return true;
+      return 'form';
     }
     if (el instanceof HTMLElement && el.scrollHeight > el.clientHeight + 2) {
       const overflowY = window.getComputedStyle(el).overflowY;
       if (overflowY === 'auto' || overflowY === 'scroll') {
-        return true;
+        return el;
       }
     }
     el = el.parentElement;
   }
-  return false;
+  return null;
 }
 
 export function MobileBottomSheet({
@@ -59,11 +62,13 @@ export function MobileBottomSheet({
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const dragStartY = useRef<number | null>(null);
+  const dragStartTimeRef = useRef<number>(0);
   const dragPointerId = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
   const suppressNextClickRef = useRef(false);
   const bodyTouchStartY = useRef<number | null>(null);
   const bodyTouchStartX = useRef<number | null>(null);
+  const bodyScrollElRef = useRef<HTMLElement | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState<number | null>(null);
 
   const baseHeight =
@@ -92,6 +97,7 @@ export function MobileBottomSheet({
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     dragStartY.current = e.clientY;
+    dragStartTimeRef.current = performance.now();
     dragPointerId.current = e.pointerId;
     isDraggingRef.current = false;
     suppressNextClickRef.current = false;
@@ -119,6 +125,8 @@ export function MobileBottomSheet({
     if (dragStartY.current === null || e.pointerId !== dragPointerId.current) return;
     releaseCapture(e);
     const deltaY = e.clientY - dragStartY.current;
+    const elapsed = Math.max(1, performance.now() - dragStartTimeRef.current);
+    const velocity = Math.abs(deltaY) / elapsed;
     const wasDragging = isDraggingRef.current;
 
     dragStartY.current = null;
@@ -128,13 +136,16 @@ export function MobileBottomSheet({
 
     if (!wasDragging || Math.abs(deltaY) < 20) return;
 
-    if (deltaY < -140 && snap === 'collapsed') {
-      onChangeSnap('expanded');
+    const isFastOrLongUp = (deltaY < -35 && velocity > 0.45) || deltaY < -120;
+    const isFastOrLongDown = (deltaY > 35 && velocity > 0.45) || deltaY > 120;
+
+    if (isFastOrLongUp) {
+      if (snap === 'collapsed' || snap === 'half') onChangeSnap('expanded');
     } else if (deltaY < -20) {
       if (snap === 'collapsed') onChangeSnap('half');
       else if (snap === 'half') onChangeSnap('expanded');
-    } else if (deltaY > 140 && snap === 'expanded') {
-      onChangeSnap('collapsed');
+    } else if (isFastOrLongDown) {
+      if (snap === 'expanded' || snap === 'half') onChangeSnap('collapsed');
     } else if (deltaY > 20) {
       if (snap === 'expanded') onChangeSnap('half');
       else if (snap === 'half') onChangeSnap('collapsed');
@@ -158,11 +169,20 @@ export function MobileBottomSheet({
   }
 
   function handleBodyTouchStart(e: ReactTouchEvent<HTMLDivElement>) {
-    if (e.touches.length !== 1 || isInsideScrollableArea(e.target, e.currentTarget)) {
+    if (e.touches.length !== 1) {
       bodyTouchStartY.current = null;
       bodyTouchStartX.current = null;
+      bodyScrollElRef.current = null;
       return;
     }
+    const scrollable = findScrollableAncestor(e.target, e.currentTarget);
+    if (scrollable === 'form' || (scrollable !== null && scrollable.scrollTop > 2)) {
+      bodyTouchStartY.current = null;
+      bodyTouchStartX.current = null;
+      bodyScrollElRef.current = null;
+      return;
+    }
+    bodyScrollElRef.current = scrollable;
     bodyTouchStartY.current = e.touches[0].clientY;
     bodyTouchStartX.current = e.touches[0].clientX;
   }
@@ -175,15 +195,32 @@ export function MobileBottomSheet({
     ) {
       return;
     }
+    const scrollEl = bodyScrollElRef.current;
     const deltaY = e.changedTouches[0].clientY - bodyTouchStartY.current;
     const deltaX = e.changedTouches[0].clientX - bodyTouchStartX.current;
     bodyTouchStartY.current = null;
     bodyTouchStartX.current = null;
+    bodyScrollElRef.current = null;
 
     if (Math.abs(deltaY) <= Math.abs(deltaX) * 1.2) return;
 
+    if (scrollEl !== null) {
+      if (deltaY > 55 && scrollEl.scrollTop <= 2) {
+        if (deltaY > 140 && snap === 'expanded') {
+          onChangeSnap('collapsed');
+        } else if (snap === 'expanded') {
+          onChangeSnap('half');
+        } else if (snap === 'half') {
+          onChangeSnap('collapsed');
+        }
+      }
+      return;
+    }
+
     if (deltaY < -35 && snap === 'half') {
       onChangeSnap('expanded');
+    } else if (deltaY > 140 && snap === 'expanded') {
+      onChangeSnap('collapsed');
     } else if (deltaY > 45) {
       if (snap === 'expanded') onChangeSnap('half');
       else if (snap === 'half') onChangeSnap('collapsed');
@@ -193,6 +230,7 @@ export function MobileBottomSheet({
   function handleBodyTouchCancel() {
     bodyTouchStartY.current = null;
     bodyTouchStartX.current = null;
+    bodyScrollElRef.current = null;
   }
 
   function cycleSnap() {
@@ -276,6 +314,19 @@ export function MobileBottomSheet({
                 onClick={onOpenOfflineModal}
                 testId="mobile-offline-map-btn"
               />
+            )}
+
+            {snap === 'half' && (
+              <button
+                type="button"
+                onClick={() => onChangeSnap('collapsed')}
+                aria-label={t.sheet.collapse}
+                title={t.sheet.collapse}
+                data-testid="mobile-sheet-collapse"
+                className="p-1.5 rounded-lg bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-[#526D82] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA] cursor-pointer"
+              >
+                <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
             )}
 
             <button
