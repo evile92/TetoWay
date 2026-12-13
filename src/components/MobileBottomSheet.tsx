@@ -1,6 +1,11 @@
 import { ChevronDown, ChevronUp, Compass, Route } from 'lucide-react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { useRef } from 'react';
+import type {
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  TouchEvent as ReactTouchEvent,
+} from 'react';
+import { useRef, useState } from 'react';
 import { TRANSLATIONS } from '../i18n';
 import type { AppMode, Lang, SheetSnap } from '../types/transit';
 import { ContactFooter } from './ContactFooter';
@@ -20,6 +25,24 @@ interface MobileBottomSheetProps {
   children: ReactNode;
 }
 
+function isInsideScrollableArea(target: EventTarget | null, boundary: HTMLElement): boolean {
+  let el: Element | null = target instanceof Element ? target : null;
+  while (el && el !== boundary) {
+    const tag = el.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      return true;
+    }
+    if (el instanceof HTMLElement && el.scrollHeight > el.clientHeight + 2) {
+      const overflowY = window.getComputedStyle(el).overflowY;
+      if (overflowY === 'auto' || overflowY === 'scroll') {
+        return true;
+      }
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
 export function MobileBottomSheet({
   lang,
   mode,
@@ -36,6 +59,19 @@ export function MobileBottomSheet({
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const dragStartY = useRef<number | null>(null);
+  const dragPointerId = useRef<number | null>(null);
+  const isDraggingRef = useRef(false);
+  const suppressNextClickRef = useRef(false);
+  const bodyTouchStartY = useRef<number | null>(null);
+  const bodyTouchStartX = useRef<number | null>(null);
+  const [dragOffsetY, setDragOffsetY] = useState<number | null>(null);
+
+  const baseHeight =
+    snap === 'collapsed'
+      ? '76px'
+      : snap === 'half'
+        ? '48dvh'
+        : '84dvh';
 
   const heightClass =
     snap === 'collapsed'
@@ -43,18 +79,6 @@ export function MobileBottomSheet({
       : snap === 'half'
         ? 'h-[48dvh]'
         : 'h-[84dvh]';
-
-  function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.target instanceof Element && e.target.closest('button, a, input, select')) {
-      return;
-    }
-    dragStartY.current = e.clientY;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore pointer capture errors on unsupported synthetic events
-    }
-  }
 
   function releaseCapture(e: ReactPointerEvent<HTMLDivElement>) {
     try {
@@ -66,17 +90,51 @@ export function MobileBottomSheet({
     }
   }
 
-  function handlePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
-    releaseCapture(e);
-    if (dragStartY.current === null) return;
+  function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    dragStartY.current = e.clientY;
+    dragPointerId.current = e.pointerId;
+    isDraggingRef.current = false;
+    suppressNextClickRef.current = false;
+  }
+
+  function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (dragStartY.current === null || e.pointerId !== dragPointerId.current) return;
     const deltaY = e.clientY - dragStartY.current;
+
+    if (!isDraggingRef.current) {
+      if (Math.abs(deltaY) < 8) return;
+      isDraggingRef.current = true;
+      suppressNextClickRef.current = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore pointer capture errors on unsupported synthetic events
+      }
+    }
+
+    setDragOffsetY(deltaY);
+  }
+
+  function handlePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
+    if (dragStartY.current === null || e.pointerId !== dragPointerId.current) return;
+    releaseCapture(e);
+    const deltaY = e.clientY - dragStartY.current;
+    const wasDragging = isDraggingRef.current;
+
     dragStartY.current = null;
+    dragPointerId.current = null;
+    isDraggingRef.current = false;
+    setDragOffsetY(null);
 
-    if (Math.abs(deltaY) < 20) return;
+    if (!wasDragging || Math.abs(deltaY) < 20) return;
 
-    if (deltaY < -20) {
+    if (deltaY < -140 && snap === 'collapsed') {
+      onChangeSnap('expanded');
+    } else if (deltaY < -20) {
       if (snap === 'collapsed') onChangeSnap('half');
       else if (snap === 'half') onChangeSnap('expanded');
+    } else if (deltaY > 140 && snap === 'expanded') {
+      onChangeSnap('collapsed');
     } else if (deltaY > 20) {
       if (snap === 'expanded') onChangeSnap('half');
       else if (snap === 'half') onChangeSnap('collapsed');
@@ -86,6 +144,55 @@ export function MobileBottomSheet({
   function handlePointerCancel(e: ReactPointerEvent<HTMLDivElement>) {
     releaseCapture(e);
     dragStartY.current = null;
+    dragPointerId.current = null;
+    isDraggingRef.current = false;
+    suppressNextClickRef.current = false;
+    setDragOffsetY(null);
+  }
+
+  function handleHeaderClickCapture(e: ReactMouseEvent<HTMLDivElement>) {
+    if (!suppressNextClickRef.current) return;
+    suppressNextClickRef.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function handleBodyTouchStart(e: ReactTouchEvent<HTMLDivElement>) {
+    if (e.touches.length !== 1 || isInsideScrollableArea(e.target, e.currentTarget)) {
+      bodyTouchStartY.current = null;
+      bodyTouchStartX.current = null;
+      return;
+    }
+    bodyTouchStartY.current = e.touches[0].clientY;
+    bodyTouchStartX.current = e.touches[0].clientX;
+  }
+
+  function handleBodyTouchEnd(e: ReactTouchEvent<HTMLDivElement>) {
+    if (
+      bodyTouchStartY.current === null ||
+      bodyTouchStartX.current === null ||
+      e.changedTouches.length === 0
+    ) {
+      return;
+    }
+    const deltaY = e.changedTouches[0].clientY - bodyTouchStartY.current;
+    const deltaX = e.changedTouches[0].clientX - bodyTouchStartX.current;
+    bodyTouchStartY.current = null;
+    bodyTouchStartX.current = null;
+
+    if (Math.abs(deltaY) <= Math.abs(deltaX) * 1.2) return;
+
+    if (deltaY < -35 && snap === 'half') {
+      onChangeSnap('expanded');
+    } else if (deltaY > 45) {
+      if (snap === 'expanded') onChangeSnap('half');
+      else if (snap === 'half') onChangeSnap('collapsed');
+    }
+  }
+
+  function handleBodyTouchCancel() {
+    bodyTouchStartY.current = null;
+    bodyTouchStartX.current = null;
   }
 
   function cycleSnap() {
@@ -98,12 +205,21 @@ export function MobileBottomSheet({
     <div
       dir={dir}
       data-testid="mobile-bottom-sheet"
-      className={`md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#081828] border-t border-[#DCE6EE] dark:border-[#183550] rounded-t-xl shadow-lg flex flex-col transition-[height] duration-200 ease-out ${heightClass}`}
+      style={
+        dragOffsetY !== null
+          ? { height: `clamp(76px, calc(${baseHeight} - ${dragOffsetY}px), 90dvh)` }
+          : undefined
+      }
+      className={`md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#081828] border-t border-[#DCE6EE] dark:border-[#183550] rounded-t-xl shadow-lg flex flex-col ${
+        dragOffsetY !== null ? 'transition-none' : `transition-[height] duration-200 ease-out ${heightClass}`
+      }`}
     >
       <div
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onClickCapture={handleHeaderClickCapture}
         className="shrink-0 px-3.5 pt-2 pb-2 border-b border-[#DCE6EE] dark:border-[#183550] touch-none"
       >
         <div className="flex justify-center mb-1.5">
@@ -187,7 +303,14 @@ export function MobileBottomSheet({
 
       {snap !== 'collapsed' && (
         <>
-          <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
+          <div
+            onTouchStart={handleBodyTouchStart}
+            onTouchEnd={handleBodyTouchEnd}
+            onTouchCancel={handleBodyTouchCancel}
+            className="flex-1 min-h-0 overflow-hidden"
+          >
+            {children}
+          </div>
           <ContactFooter
             lang={lang}
             onOpenReport={onOpenReport}
