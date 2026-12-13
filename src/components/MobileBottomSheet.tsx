@@ -62,7 +62,6 @@ export function MobileBottomSheet({
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const dragStartY = useRef<number | null>(null);
-  const dragStartTimeRef = useRef<number>(0);
   const dragPointerId = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
   const suppressNextClickRef = useRef(false);
@@ -97,7 +96,6 @@ export function MobileBottomSheet({
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     dragStartY.current = e.clientY;
-    dragStartTimeRef.current = performance.now();
     dragPointerId.current = e.pointerId;
     isDraggingRef.current = false;
     suppressNextClickRef.current = false;
@@ -125,8 +123,6 @@ export function MobileBottomSheet({
     if (dragStartY.current === null || e.pointerId !== dragPointerId.current) return;
     releaseCapture(e);
     const deltaY = e.clientY - dragStartY.current;
-    const elapsed = Math.max(1, performance.now() - dragStartTimeRef.current);
-    const velocity = Math.abs(deltaY) / elapsed;
     const wasDragging = isDraggingRef.current;
 
     dragStartY.current = null;
@@ -136,16 +132,15 @@ export function MobileBottomSheet({
 
     if (!wasDragging || Math.abs(deltaY) < 20) return;
 
-    const isFastOrLongUp = (deltaY < -35 && velocity > 0.45) || deltaY < -120;
-    const isFastOrLongDown = (deltaY > 35 && velocity > 0.45) || deltaY > 120;
+    const fullJumpThreshold = window.innerHeight * 0.45;
 
-    if (isFastOrLongUp) {
-      if (snap === 'collapsed' || snap === 'half') onChangeSnap('expanded');
+    if (deltaY < -fullJumpThreshold && snap === 'collapsed') {
+      onChangeSnap('expanded');
     } else if (deltaY < -20) {
       if (snap === 'collapsed') onChangeSnap('half');
       else if (snap === 'half') onChangeSnap('expanded');
-    } else if (isFastOrLongDown) {
-      if (snap === 'expanded' || snap === 'half') onChangeSnap('collapsed');
+    } else if (deltaY > fullJumpThreshold && snap === 'expanded') {
+      onChangeSnap('collapsed');
     } else if (deltaY > 20) {
       if (snap === 'expanded') onChangeSnap('half');
       else if (snap === 'half') onChangeSnap('collapsed');
@@ -204,9 +199,11 @@ export function MobileBottomSheet({
 
     if (Math.abs(deltaY) <= Math.abs(deltaX) * 1.2) return;
 
+    const fullJumpThreshold = window.innerHeight * 0.45;
+
     if (scrollEl !== null) {
       if (deltaY > 55 && scrollEl.scrollTop <= 2) {
-        if (deltaY > 140 && snap === 'expanded') {
+        if (deltaY > fullJumpThreshold && snap === 'expanded') {
           onChangeSnap('collapsed');
         } else if (snap === 'expanded') {
           onChangeSnap('half');
@@ -219,7 +216,7 @@ export function MobileBottomSheet({
 
     if (deltaY < -35 && snap === 'half') {
       onChangeSnap('expanded');
-    } else if (deltaY > 140 && snap === 'expanded') {
+    } else if (deltaY > fullJumpThreshold && snap === 'expanded') {
       onChangeSnap('collapsed');
     } else if (deltaY > 45) {
       if (snap === 'expanded') onChangeSnap('half');
