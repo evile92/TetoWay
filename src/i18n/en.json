@@ -12,8 +12,10 @@
     "reloadBtn": "Reload app"
   },
   "nav": {
+    "map": "Map",
     "explorer": "Lines",
     "planner": "Directions",
+    "more": "More",
     "editor": "Editor",
     "showOsm": "OSM Stops",
     "hideOsm": "Hide OSM",
@@ -22,13 +24,20 @@
     "langBadge": "EN"
   },
   "explorer": {
+    "pageTitle": "Bus Lines & Schedules",
     "searchPlaceholder": "Search by line number, district, or stop...",
+    "mapSearchPlaceholder": "Where to? Search line or stop...",
     "tabs": {
       "all": "All",
       "urban": "Urban",
-      "regional": "Regional"
+      "regional": "Regional",
+      "favorites": "Favorites"
     },
     "noResults": "No lines match your search.",
+    "noFavorites": "No favorite lines yet. Tap the star icon on any line to save it here.",
+    "viaPrefix": "Via:",
+    "mapViewBtn": "Map view",
+    "timetableBtn": "Stops & Hours",
     "clearSearch": "Clear search",
     "backToAll": "All lines",
     "outbound": "Outbound",
@@ -136,7 +145,8 @@
     "savedPlaceRemove": "Remove",
     "savedPlaceCancel": "Cancel",
     "savedPlaceGpsLabel": "My GPS location",
-    "popularDestinationsTitle": "Popular destinations"
+    "popularDestinationsTitle": "Popular destinations",
+    "viewOnMap": "View on map"
   },
   "editor": {
     "bannerTitle": "Admin Control Panel",
@@ -379,5 +389,12 @@
     "voiceTransferPrefix": "Alight now to transfer at",
     "voicePassedText": "Warning. You may have passed your stop.",
     "voiceTestText": "Ride Mode alerts are active."
+  },
+  "more": {
+    "title": "Settings & More",
+    "appearance": "Appearance",
+    "language": "Language",
+    "mapLayers": "Map & Offline",
+    "support": "Feedback & Info"
   }
 }

@@ -7,6 +7,7 @@ import {
   GraduationCap,
   Home,
   LocateFixed,
+  Map as MapIcon,
   MapPin,
   Navigation,
   Pencil,
@@ -63,6 +64,7 @@ interface TripPlannerProps {
   onSelectItineraryIndex: (idx: number) => void;
   onOpenLine: (line: BusLine) => void;
   onStartRideItinerary: (itinerary: TripItinerary) => void;
+  onViewItineraryOnMap?: () => void;
 }
 
 export function TripPlanner({
@@ -83,6 +85,7 @@ export function TripPlanner({
   onSelectItineraryIndex,
   onOpenLine,
   onStartRideItinerary,
+  onViewItineraryOnMap,
 }: TripPlannerProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -984,18 +987,47 @@ export function TripPlanner({
 
                     {active && (
                       <div className="p-2.5 bg-[#F4F8FB] dark:bg-[#0D2236]/80">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onStartRideItinerary(itinerary);
-                          }}
-                          data-testid={`start-ride-itinerary-${idx}`}
-                          className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                          <span>{t.ride.startTripRideBtn}</span>
-                        </button>
+                        {onViewItineraryOnMap ? (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onViewItineraryOnMap();
+                              }}
+                              data-testid={`view-itinerary-map-${idx}`}
+                              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] hover:border-[#0155A6]/50 dark:hover:border-[#34D399]/50 text-[#041626] dark:text-[#EFF6FA] text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <MapIcon className="w-3.5 h-3.5 text-[#0155A6] dark:text-[#38BDF8] shrink-0" strokeWidth={1.75} />
+                              <span>{t.planner.viewOnMap}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onStartRideItinerary(itinerary);
+                              }}
+                              data-testid={`start-ride-itinerary-${idx}`}
+                              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                              <span>{t.ride.startTripRideBtn}</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onStartRideItinerary(itinerary);
+                            }}
+                            data-testid={`start-ride-itinerary-${idx}`}
+                            className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                            <span>{t.ride.startTripRideBtn}</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

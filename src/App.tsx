@@ -1,12 +1,29 @@
 import * as turf from '@turf/turf';
-import { Compass, Megaphone, PencilRuler, Radio, RotateCcw, Route, X } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Compass,
+  Map as MapIcon,
+  MapPin,
+  Megaphone,
+  Moon,
+  PencilRuler,
+  Radio,
+  RotateCcw,
+  Route,
+  Sun,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LineBadge } from './components/BidiText';
+import { BidiText, LineBadge } from './components/BidiText';
 import { ContactFooter } from './components/ContactFooter';
 import { InstallModal } from './components/InstallModal';
 import { LineExplorer } from './components/LineExplorer';
 import { MapStyleControl } from './components/MapStyleControl';
-import { MobileBottomSheet } from './components/MobileBottomSheet';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { MobileMoreView } from './components/MobileMoreView';
 import { OfflineMapButton } from './components/OfflineMapButton';
 import { OfflineMapModal } from './components/OfflineMapModal';
 import { ReportIssueModal } from './components/ReportIssueModal';
@@ -29,8 +46,8 @@ import type {
   MapFocusTarget,
   MapPickMode,
   MapStylePreset,
+  MobileTab,
   OsmStop,
-  SheetSnap,
   SiteConfig,
   Theme,
   TripItinerary,
@@ -44,6 +61,7 @@ import {
   getNearMeFocusBounds,
   planTripItineraries,
 } from './utils/transitGeo';
+import { getLineServiceStatus } from './utils/transitSchedule';
 import { loadWalkGraph, type WalkGraph } from './utils/walkGraph';
 
 const TETOUAN_CENTER: [number, number] = [-5.365, 35.573];
@@ -172,7 +190,12 @@ export function App() {
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportTargetLine, setReportTargetLine] = useState<BusLine | null>(null);
 
-  const [mobileSnap, setMobileSnap] = useState<SheetSnap>('half');
+  const [mobileTab, setMobileTab] = useState<MobileTab>(() =>
+    initialMode === 'planner' ? 'planner' : 'map',
+  );
+  const [autoFocusLineSearch, setAutoFocusLineSearch] = useState(false);
+  const [mobileRideExpanded, setMobileRideExpanded] = useState(false);
+  const [mobileEditorOverlayOpen, setMobileEditorOverlayOpen] = useState(true);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true,
   );
@@ -188,8 +211,9 @@ export function App() {
     offlineMap.modalOpen ||
     pwa.showGuideModal ||
     pickMode !== 'none' ||
+    (!isDesktop && mobileRideExpanded) ||
     (mode === 'explorer' && selectedLineId !== null) ||
-    (!isDesktop && mobileSnap !== 'collapsed');
+    (!isDesktop && mobileTab !== 'map');
 
   const hasBackTrapRef = useRef<boolean>(
     typeof window !== 'undefined' &&
@@ -415,11 +439,23 @@ export function App() {
     setFocusTarget({ ...target, seq: focusSeqRef.current });
   }, []);
 
-  const snapMobileToHalf = useCallback(() => {
-    if (window.innerWidth < 768) {
-      setMobileSnap('half');
-    }
-  }, []);
+  const handleViewLineOnMap = useCallback(
+    (line: BusLine) => {
+      setSelectedLineId(line.id);
+      setDirection('outbound');
+      if (mode === 'planner') {
+        setMode('explorer');
+      }
+      const bounds = getBboxForCoordinates(line.geometry.coordinates);
+      if (bounds) {
+        triggerFocus({ bounds });
+      }
+      if (!isDesktop) {
+        setMobileTab('map');
+      }
+    },
+    [mode, isDesktop, triggerFocus],
+  );
 
   const handleSelectLine = useCallback(
     (line: BusLine | null) => {
@@ -436,9 +472,11 @@ export function App() {
       if (bounds) {
         triggerFocus({ bounds });
       }
-      snapMobileToHalf();
+      if (!isDesktop && mobileTab === 'planner') {
+        setMobileTab('lines');
+      }
     },
-    [mode, snapMobileToHalf, triggerFocus],
+    [mode, isDesktop, mobileTab, triggerFocus],
   );
 
   const handleChangeMode = useCallback(
@@ -446,13 +484,31 @@ export function App() {
       if (nextMode === 'editor' && !editorEnabled) return;
       setPickMode('none');
       setMode(nextMode);
-      if (nextMode === 'editor' && !selectedLineId && lines[0]) {
-        setSelectedLineId(lines[0].id);
-        const bounds = getBboxForCoordinates(lines[0].geometry.coordinates);
-        if (bounds) triggerFocus({ bounds });
+      if (nextMode === 'editor') {
+        setMobileEditorOverlayOpen(true);
+        if (!selectedLineId && lines[0]) {
+          setSelectedLineId(lines[0].id);
+          const bounds = getBboxForCoordinates(lines[0].geometry.coordinates);
+          if (bounds) triggerFocus({ bounds });
+        }
       }
     },
     [editorEnabled, selectedLineId, lines, triggerFocus],
+  );
+
+  const handleSelectMobileTab = useCallback(
+    (tab: MobileTab) => {
+      setPickMode('none');
+      setMobileTab(tab);
+      if (tab === 'lines') {
+        if (mode !== 'explorer') setMode('explorer');
+      } else if (tab === 'planner') {
+        if (mode !== 'planner') setMode('planner');
+      } else if (tab === 'map' && mode === 'editor') {
+        setMobileEditorOverlayOpen(false);
+      }
+    },
+    [mode],
   );
 
   const handleOpenReport = useCallback(
@@ -507,10 +563,12 @@ export function App() {
         pwa.closeGuideModal();
       } else if (pickMode !== 'none') {
         setPickMode('none');
+      } else if (!isDesktop && mobileRideExpanded) {
+        setMobileRideExpanded(false);
       } else if (mode === 'explorer' && selectedLineId !== null) {
         setSelectedLineId(null);
-      } else if (!isDesktop && mobileSnap !== 'collapsed') {
-        setMobileSnap('collapsed');
+      } else if (!isDesktop && mobileTab !== 'map') {
+        setMobileTab('map');
       }
     };
   }, [
@@ -521,7 +579,8 @@ export function App() {
     mode,
     selectedLineId,
     isDesktop,
-    mobileSnap,
+    mobileRideExpanded,
+    mobileTab,
   ]);
 
   useEffect(() => {
@@ -562,7 +621,8 @@ export function App() {
     mode,
     selectedLineId,
     isDesktop,
-    mobileSnap,
+    mobileRideExpanded,
+    mobileTab,
   ]);
 
   // Update document title and meta description dynamically for shareable deep links & SEO
@@ -594,9 +654,6 @@ export function App() {
 
   const handleSetPickMode = useCallback((nextPickMode: MapPickMode) => {
     setPickMode(nextPickMode);
-    if (nextPickMode !== 'none') {
-      setMobileSnap('collapsed');
-    }
   }, []);
 
   const handleFocusStop = useCallback(
@@ -606,11 +663,11 @@ export function App() {
         zoom: 16,
         openStopId: stop.id,
       });
-      if (window.innerWidth < 768) {
-        setMobileSnap('half');
+      if (!isDesktop) {
+        setMobileTab('map');
       }
     },
-    [triggerFocus],
+    [isDesktop, triggerFocus],
   );
 
   const handleFitSelectedLine = useCallback(() => {
@@ -668,7 +725,10 @@ export function App() {
     setMode('explorer');
     setEditorEnabled(false);
     setEditorUrlActive(false);
-  }, []);
+    if (!isDesktop) {
+      setMobileTab('map');
+    }
+  }, [isDesktop]);
 
   const handleEditorDragStop = useCallback(
     (stopIndex: number, lng: number, lat: number) => {
@@ -691,9 +751,11 @@ export function App() {
       setSelectedItineraryIndex(0);
       setPickMode('none');
       setMode('planner');
-      snapMobileToHalf();
+      if (!isDesktop) {
+        setMobileTab('planner');
+      }
     },
-    [snapMobileToHalf],
+    [isDesktop],
   );
 
   const handleMapPick = useCallback(
@@ -701,7 +763,9 @@ export function App() {
       if (pickMode === 'near_me') {
         setNearMePoint(point);
         setPickMode('none');
-        setMobileSnap('half');
+        if (!isDesktop) {
+          setMobileTab('planner');
+        }
         const res = findNearestServedStop(point, lines, walkGraph);
         if (res) {
           const bounds = getNearMeFocusBounds(res);
@@ -769,12 +833,15 @@ export function App() {
 
         handleUpdateLine({ ...editorLine, stops: renumbered });
         setPickMode('none');
-        setMobileSnap('half');
+        if (!isDesktop) {
+          setMobileEditorOverlayOpen(true);
+        }
       }
     },
     [
       pickMode,
       adminUnlocked,
+      isDesktop,
       lines,
       walkGraph,
       editorLine,
@@ -811,9 +878,12 @@ export function App() {
         const bounds = getBboxForCoordinates(firstLeg.segmentGeometry.coordinates);
         if (bounds) triggerFocus({ bounds });
       }
-      snapMobileToHalf();
+      if (!isDesktop) {
+        setMobileTab('map');
+        setMobileRideExpanded(false);
+      }
     },
-    [ride, snapMobileToHalf, triggerFocus],
+    [ride, isDesktop, triggerFocus],
   );
 
   const handleStartRideLine = useCallback(
@@ -822,9 +892,12 @@ export function App() {
       ride.startFromLine(line, dirMode);
       const bounds = getBboxForCoordinates(line.geometry.coordinates);
       if (bounds) triggerFocus({ bounds });
-      snapMobileToHalf();
+      if (!isDesktop) {
+        setMobileTab('map');
+        setMobileRideExpanded(false);
+      }
     },
-    [ride, snapMobileToHalf, triggerFocus],
+    [ride, isDesktop, triggerFocus],
   );
 
   const handleAdvanceRideLeg = useCallback(() => {
@@ -924,7 +997,6 @@ export function App() {
             if (res) {
               const bounds = getNearMeFocusBounds(res);
               if (bounds) triggerFocus({ bounds });
-              snapMobileToHalf();
             }
           }
         }}
@@ -934,25 +1006,19 @@ export function App() {
         onSetOriginPoint={(pt) => {
           setOriginPoint(pt);
           setSelectedItineraryIndex(0);
-          if (pt && destinationPoint) {
-            snapMobileToHalf();
-          }
         }}
         onSetDestinationPoint={(pt) => {
           setDestinationPoint(pt);
           setSelectedItineraryIndex(0);
-          if (pt && originPoint) {
-            snapMobileToHalf();
-          }
         }}
         itineraries={itineraries}
         selectedItineraryIndex={selectedItineraryIndex}
         onSelectItineraryIndex={(index) => {
           setSelectedItineraryIndex(index);
-          snapMobileToHalf();
         }}
         onOpenLine={(line) => handleSelectLine(line)}
         onStartRideItinerary={handleStartRideItinerary}
+        onViewItineraryOnMap={!isDesktop ? () => setMobileTab('map') : undefined}
       />
     ) : (
       <LineExplorer
@@ -963,10 +1029,14 @@ export function App() {
         favoriteIds={favoriteIds}
         onToggleFavorite={handleToggleFavorite}
         onSelectLine={handleSelectLine}
+        onViewLineOnMap={!isDesktop ? handleViewLineOnMap : undefined}
         onChangeDirection={setDirection}
         onFocusStop={handleFocusStop}
         onReportLine={(line) => handleOpenReport(line)}
         onStartRideLine={handleStartRideLine}
+        autoFocusSearch={!isDesktop && mobileTab === 'lines' && autoFocusLineSearch}
+        onAutoFocusHandled={() => setAutoFocusLineSearch(false)}
+        showPageHeader={!isDesktop && mobileTab === 'lines'}
       />
     );
 
@@ -1024,6 +1094,34 @@ export function App() {
         </button>
       </div>
     ) : null;
+
+  const selectedLineStatus = selectedLine
+    ? getLineServiceStatus(selectedLine.first_departure, selectedLine.last_departure)
+    : null;
+
+  const mobileBodyContent = loading ? (
+    <div className="flex flex-col items-center justify-center h-full p-6 text-center space-y-2">
+      <div className="w-5 h-5 border-2 border-[#0155A6] dark:border-[#34D399] border-t-transparent rounded-full animate-spin" />
+      <p className="text-xs text-[#4A657A] dark:text-[#85A3BC]">{t.app.loading}</p>
+    </div>
+  ) : loadError ? (
+    <div className="flex flex-col items-center justify-center h-full p-6 text-center space-y-3">
+      <p className="text-xs text-rose-600 dark:text-rose-400">{t.app.loadError}</p>
+      <button
+        type="button"
+        onClick={() => void handleRetryLoad()}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] text-xs font-medium text-[#041626] dark:text-[#EFF6FA] cursor-pointer"
+      >
+        <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+        <span>{t.app.retry}</span>
+      </button>
+    </div>
+  ) : (
+    <div className="flex flex-col h-full min-h-0">
+      {announcementBanner}
+      <div className="flex-1 min-h-0 overflow-hidden">{panelContent}</div>
+    </div>
+  );
 
   return (
     <div
@@ -1248,42 +1346,465 @@ export function App() {
           onDisableRideFollow={() => ride.setFollowGps(false)}
         />
 
-        {/* Mobile Collapsible Bottom Sheet (< 768px) */}
-        {!isDesktop && (
-          <MobileBottomSheet
-            lang={lang}
-            mode={mode}
-            onChangeMode={handleChangeMode}
-            snap={mobileSnap}
-            onChangeSnap={setMobileSnap}
-            offlineSupported={offlineMap.supported}
-            isOfflineCached={offlineMap.isCached}
-            onOpenOfflineModal={offlineMap.openModal}
-            onOpenReport={() => handleOpenReport()}
-            rideHeader={mobileRideHeader}
-          >
-            {loading ? (
-              <div className="flex items-center justify-center h-full p-6">
-                <p className="text-xs text-[#4A657A] dark:text-[#85A3BC]">{t.app.loading}</p>
-              </div>
-            ) : loadError ? (
-              <div className="flex flex-col items-center justify-center h-full p-6 gap-2">
-                <p className="text-xs text-rose-600 dark:text-rose-400">{t.app.loadError}</p>
+        {/* Mobile Floating Search Bar on Map (< 768px) */}
+        {!isDesktop &&
+          mobileTab === 'map' &&
+          !isRideActive &&
+          pickMode === 'none' &&
+          mode !== 'editor' && (
+            <div
+              dir={dir}
+              data-testid="mobile-map-search-bar"
+              className="md:hidden absolute top-[calc(3.5rem+env(safe-area-inset-top))] inset-x-3 z-20"
+            >
+              <div className="bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm border border-[#DCE6EE] dark:border-[#183550] rounded-xl shadow-sm flex items-center overflow-hidden">
                 <button
                   type="button"
-                  onClick={() => void handleRetryLoad()}
-                  className="px-3 py-1.5 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] text-xs font-medium text-[#041626] dark:text-[#EFF6FA]"
+                  onClick={() => {
+                    setSelectedLineId(null);
+                    setMode('explorer');
+                    setAutoFocusLineSearch(true);
+                    setMobileTab('lines');
+                  }}
+                  data-testid="mobile-map-search-btn"
+                  className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2.5 text-start text-xs text-[#526D82] dark:text-[#85A3BC] hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer"
                 >
-                  {t.app.retry}
+                  <MapPin
+                    className="w-4 h-4 text-[#0155A6] dark:text-[#34D399] shrink-0"
+                    strokeWidth={1.75}
+                  />
+                  <span className="truncate">{t.explorer.mapSearchPlaceholder}</span>
+                </button>
+                <span className="w-px h-5 bg-[#DCE6EE] dark:bg-[#183550] shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('planner');
+                    setMobileTab('planner');
+                  }}
+                  data-testid="mobile-map-planner-btn"
+                  className="shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-[#0155A6] dark:text-[#34D399] hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Route className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>{t.nav.planner}</span>
                 </button>
               </div>
-            ) : (
-              <div className="flex flex-col h-full min-h-0">
-                {announcementBanner}
-                <div className="flex-1 min-h-0 overflow-hidden">{panelContent}</div>
+            </div>
+          )}
+
+        {/* Mobile Floating Selected-Line Card on Map */}
+        {!isDesktop &&
+          mobileTab === 'map' &&
+          mode !== 'planner' &&
+          mode !== 'editor' &&
+          selectedLine &&
+          !isRideActive &&
+          pickMode === 'none' && (
+            <div
+              dir={dir}
+              data-testid="mobile-map-line-card"
+              className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 z-30 rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm shadow-lg p-3 space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <LineBadge number={selectedLine.number} color={selectedLine.color} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] flex items-center gap-1 min-w-0">
+                      <BidiText
+                        label={{
+                          text: resolveHubName(
+                            direction === 'outbound'
+                              ? selectedLine.origin_key
+                              : selectedLine.destination_key,
+                            lang,
+                          ),
+                          dir,
+                        }}
+                        className="truncate"
+                      />
+                      <span className="text-[#85A3BC] dark:text-[#4A657A] shrink-0">
+                        {lang === 'ar' ? '←' : '→'}
+                      </span>
+                      <BidiText
+                        label={{
+                          text: resolveHubName(
+                            direction === 'outbound'
+                              ? selectedLine.destination_key
+                              : selectedLine.origin_key,
+                            lang,
+                          ),
+                          dir,
+                        }}
+                        className="truncate"
+                      />
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[#526D82] dark:text-[#85A3BC] tabular-nums flex-wrap">
+                      {selectedLineStatus && (
+                        <span className="inline-flex items-center gap-1">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              selectedLineStatus.isEndingSoon
+                                ? 'bg-amber-500 dark:bg-amber-400'
+                                : selectedLineStatus.isActive
+                                  ? 'bg-[#01A069] dark:bg-[#34D399]'
+                                  : 'bg-[#94A3B8] dark:bg-[#64748B]'
+                            }`}
+                          />
+                          <span>
+                            {selectedLineStatus.isActive
+                              ? t.explorer.serviceActive
+                              : t.explorer.serviceEnded}
+                          </span>
+                        </span>
+                      )}
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span>{t.explorer.frequencyPrefix}</span>
+                        <span dir="ltr">{selectedLine.frequency_mins}</span>
+                        <span>{t.explorer.minutesUnit}</span>
+                      </span>
+                      <span>·</span>
+                      <span className="font-semibold text-[#041626] dark:text-[#EFF6FA] inline-flex items-center gap-0.5">
+                        <span dir="ltr">{formatMad(selectedLine.price_mad)}</span>
+                        <span>{t.explorer.currency}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedLineId(null)}
+                  aria-label={t.pwa.close}
+                  data-testid="mobile-map-line-close"
+                  className="p-1 rounded-md text-[#526D82] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA] hover:bg-[#F2F7FA] dark:hover:bg-[#0D2236] shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" strokeWidth={1.75} />
+                </button>
               </div>
-            )}
-          </MobileBottomSheet>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDirection((prev) => (prev === 'outbound' ? 'inbound' : 'outbound'))
+                  }
+                  data-testid="mobile-map-line-flip"
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] text-[11px] font-medium text-[#041626] dark:text-[#EFF6FA] cursor-pointer shrink-0"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-[#526D82] dark:text-[#85A3BC]" strokeWidth={1.75} />
+                  <span>
+                    {direction === 'outbound' ? t.explorer.outbound : t.explorer.inbound}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('explorer');
+                    setMobileTab('lines');
+                  }}
+                  data-testid="mobile-map-line-details"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA] cursor-pointer whitespace-nowrap"
+                >
+                  <Clock className="w-3.5 h-3.5 text-[#01A069] dark:text-[#34D399] shrink-0" strokeWidth={1.75} />
+                  <span>{t.explorer.timetableBtn}</span>
+                </button>
+
+                {selectedLine.stops.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => handleStartRideLine(selectedLine, direction)}
+                    data-testid="mobile-map-line-ride"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>{t.ride.startRideBtn}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+        {/* Mobile Floating Active-Trip Card on Map */}
+        {!isDesktop &&
+          mobileTab === 'map' &&
+          mode === 'planner' &&
+          activeItinerary &&
+          !isRideActive &&
+          pickMode === 'none' && (
+            <div
+              dir={dir}
+              data-testid="mobile-map-trip-card"
+              className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 z-30 rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm shadow-lg p-3 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                  {activeItinerary.legs.map((leg, idx) => (
+                    <LineBadge
+                      key={`${leg.line.id}-${idx}`}
+                      number={leg.line.number}
+                      color={leg.line.color}
+                      size="sm"
+                    />
+                  ))}
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EEF5F9] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-[#0155A6] dark:text-[#38BDF8]">
+                    {activeItinerary.type === 'direct'
+                      ? t.planner.directRouteBadge
+                      : t.planner.transferRouteBadge}
+                  </span>
+                </div>
+
+                <div className="shrink-0 flex items-center gap-2 text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums">
+                  <span className="text-[#0155A6] dark:text-[#34D399] inline-flex items-center gap-0.5">
+                    <span dir="ltr">~{activeItinerary.totalMinutes}</span>
+                    <span className="text-[10px] font-medium">{t.explorer.minutesUnit}</span>
+                  </span>
+                  <span className="text-[#DCE6EE] dark:text-[#183550]">|</span>
+                  <span className="inline-flex items-center gap-0.5">
+                    <span dir="ltr">{formatMad(activeItinerary.totalFareMad)}</span>
+                    <span className="text-[10px] font-medium text-[#526D82] dark:text-[#85A3BC]">
+                      {t.explorer.currency}
+                    </span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileTab('planner')}
+                  data-testid="mobile-map-trip-details"
+                  className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] cursor-pointer"
+                >
+                  <Route className="w-3.5 h-3.5 text-[#01A069] dark:text-[#38BDF8] shrink-0" strokeWidth={1.75} />
+                  <span>{t.nav.planner}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartRideItinerary(activeItinerary)}
+                  data-testid="mobile-map-trip-ride"
+                  className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>{t.ride.startTripRideBtn}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+        {/* Mobile Floating Editor Bar when inspecting map */}
+        {!isDesktop &&
+          mode === 'editor' &&
+          !mobileEditorOverlayOpen &&
+          mobileTab === 'map' &&
+          !isRideActive &&
+          pickMode === 'none' && (
+            <div
+              dir={dir}
+              className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 z-30 rounded-xl border border-amber-300 dark:border-amber-800/70 bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm shadow-lg p-2.5 flex items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2 min-w-0 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                <PencilRuler className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span className="truncate">{t.editor.bannerTitle}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileEditorOverlayOpen(true)}
+                  className="px-2.5 py-1 rounded-md bg-amber-600 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {t.nav.editor}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeMode('explorer')}
+                  className="px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] text-xs font-medium text-[#4A657A] dark:text-[#85A3BC] cursor-pointer"
+                >
+                  {t.explorer.backToAll}
+                </button>
+              </div>
+            </div>
+          )}
+
+        {/* Mobile Ride Mode Overlay */}
+        {!isDesktop && isRideActive && (
+          mobileRideExpanded ? (
+            <div
+              dir={dir}
+              data-testid="mobile-ride-expanded"
+              className="md:hidden fixed top-0 inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 bg-white dark:bg-[#081828] flex flex-col pt-[env(safe-area-inset-top)]"
+            >
+              <div className="shrink-0 px-3.5 py-2.5 border-b border-[#DCE6EE] dark:border-[#183550] flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">{mobileRideHeader}</div>
+                <button
+                  type="button"
+                  onClick={() => setMobileRideExpanded(false)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-xs font-medium text-[#041626] dark:text-[#EFF6FA] cursor-pointer shrink-0"
+                >
+                  <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{t.sheet.collapse}</span>
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-hidden">{panelContent}</div>
+            </div>
+          ) : (
+            <div
+              dir={dir}
+              data-testid="mobile-ride-bar"
+              className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 z-30 rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm shadow-lg p-3 flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0 flex-1">{mobileRideHeader}</div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileRideExpanded(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-xs font-medium text-[#041626] dark:text-[#EFF6FA] cursor-pointer"
+                >
+                  <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{t.sheet.expand}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={ride.stopRide}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-xs font-semibold text-rose-600 dark:text-rose-400 cursor-pointer"
+                >
+                  {t.ride.endRide}
+                </button>
+              </div>
+            </div>
+          )
+        )}
+
+        {/* Mobile Full-Screen Tab Overlays (< 768px) */}
+        {!isDesktop &&
+          pickMode === 'none' &&
+          !isRideActive &&
+          (mobileTab !== 'map' || (mode === 'editor' && mobileEditorOverlayOpen)) && (
+            <div
+              dir={dir}
+              data-testid="mobile-page-overlay"
+              className="md:hidden fixed top-0 inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 bg-[#F4F8FB] dark:bg-[#05101C] flex flex-col pt-[env(safe-area-inset-top)]"
+            >
+              {mode === 'editor' && mobileEditorOverlayOpen && mobileTab !== 'more' ? (
+                <>
+                  <div className="shrink-0 bg-white dark:bg-[#081828] border-b border-[#DCE6EE] dark:border-[#183550] px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                      <PencilRuler className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                      <span className="truncate">{t.editor.bannerTitle}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileEditorOverlayOpen(false);
+                          setMobileTab('map');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#EEF5F9] dark:bg-[#0D2236] text-xs font-medium text-[#0155A6] dark:text-[#38BDF8] cursor-pointer"
+                      >
+                        <MapIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                        <span>{t.explorer.mapViewBtn}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeMode('explorer')}
+                        className="px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] text-xs font-medium text-[#4A657A] dark:text-[#85A3BC] cursor-pointer"
+                      >
+                        {t.explorer.backToAll}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex-1 min-h-0 overflow-hidden">{mobileBodyContent}</div>
+                </>
+              ) : mobileTab === 'more' ? (
+                <MobileMoreView
+                  lang={lang}
+                  onChangeLang={handleChangeLang}
+                  theme={theme}
+                  onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+                  offlineSupported={offlineMap.supported}
+                  isOfflineCached={offlineMap.isCached}
+                  onOpenOfflineModal={offlineMap.openModal}
+                  showOsmStops={showOsmStops}
+                  onToggleOsmStops={() => setShowOsmStops((prev) => !prev)}
+                  osmStopCount={osmStops.length}
+                  showInstallButton={!pwa.isStandalone}
+                  onInstallApp={pwa.handleInstallClick}
+                  showEditorButton={editorEnabled}
+                  editorActive={mode === 'editor'}
+                  onOpenEditor={() => {
+                    handleChangeMode('editor');
+                    setMobileTab('lines');
+                  }}
+                  onOpenReport={() => handleOpenReport()}
+                />
+              ) : (
+                <>
+                  <header className="shrink-0 bg-white dark:bg-[#081828] border-b border-[#DCE6EE] dark:border-[#183550] px-3.5 py-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <img
+                        src="/logo-pin.png"
+                        alt={t.app.brand}
+                        className="w-6 h-6 object-contain shrink-0"
+                      />
+                      <span className="text-sm font-bold tracking-tight text-[#041626] dark:text-[#EFF6FA] truncate">
+                        {t.app.brand}
+                      </span>
+                    </div>
+
+                    <div className="inline-flex items-center divide-x rtl:divide-x-reverse divide-[#DCE6EE] dark:divide-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] rounded-lg overflow-hidden shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+                        aria-label={theme === 'dark' ? t.nav.lightTheme : t.nav.darkTheme}
+                        className="p-1.5 text-[#041626] dark:text-[#EFF6FA] cursor-pointer"
+                      >
+                        {theme === 'dark' ? (
+                          <Sun className="w-3.5 h-3.5 text-amber-400" strokeWidth={1.75} />
+                        ) : (
+                          <Moon className="w-3.5 h-3.5 text-[#0155A6]" strokeWidth={1.75} />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        dir="ltr"
+                        onClick={() => handleChangeLang('en')}
+                        className={`px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                          lang === 'en'
+                            ? 'bg-[#041626] text-white dark:bg-[#01A069] dark:text-white'
+                            : 'text-[#4A657A] dark:text-[#85A3BC]'
+                        }`}
+                      >
+                        {TRANSLATIONS.en.nav.langBadge}
+                      </button>
+                      <button
+                        type="button"
+                        dir="rtl"
+                        onClick={() => handleChangeLang('ar')}
+                        className={`px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                          lang === 'ar'
+                            ? 'bg-[#041626] text-white dark:bg-[#01A069] dark:text-white'
+                            : 'text-[#4A657A] dark:text-[#85A3BC]'
+                        }`}
+                      >
+                        {TRANSLATIONS.ar.nav.langBadge}
+                      </button>
+                    </div>
+                  </header>
+
+                  <div className="flex-1 min-h-0 overflow-hidden">{mobileBodyContent}</div>
+                </>
+              )}
+            </div>
+          )}
+
+        {/* Mobile Fixed Bottom Navigation (< 768px) */}
+        {!isDesktop && pickMode === 'none' && (
+          <MobileBottomNav
+            lang={lang}
+            activeTab={mobileTab}
+            onSelectTab={handleSelectMobileTab}
+          />
         )}
       </main>
 

@@ -157,7 +157,7 @@ export function TopBar({
           aria-pressed={showOsmStops}
           title={showOsmStops ? t.nav.hideOsm : t.nav.showOsm}
           data-testid="toggle-osm-stops"
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+          className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
             showOsmStops
               ? 'bg-[#E6F4FA] dark:bg-[#0B2D48] text-[#0155A6] dark:text-[#38BDF8]'
               : 'text-[#041626] dark:text-[#EFF6FA] hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236]'
@@ -198,7 +198,7 @@ export function TopBar({
             data-testid="pwa-install-btn"
             title={t.pwa.installButton}
             aria-label={t.pwa.installButton}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#0155A6] dark:text-[#34D399] hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#0155A6] dark:text-[#34D399] hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <span className="hidden 2xl:inline whitespace-nowrap">{t.pwa.installButton}</span>

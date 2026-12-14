@@ -2,15 +2,23 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  Clock,
   Flag,
+  Map as MapIcon,
   MapPin,
   Radio,
   Search,
   Star,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { formatMad, resolveHubName, resolveStopLabel, TRANSLATIONS } from '../i18n';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  formatMad,
+  type ResolvedLabel,
+  resolveHubName,
+  resolveStopLabel,
+  TRANSLATIONS,
+} from '../i18n';
 import type {
   BusLine,
   BusStop,
@@ -33,106 +41,232 @@ interface LineExplorerProps {
   favoriteIds: string[];
   onToggleFavorite: (lineId: string) => void;
   onSelectLine: (line: BusLine | null) => void;
+  onViewLineOnMap?: (line: BusLine) => void;
   onChangeDirection: (dir: DirectionMode) => void;
   onFocusStop: (stop: BusStop) => void;
   onReportLine: (line: BusLine) => void;
   onStartRideLine: (line: BusLine, direction: DirectionMode) => void;
+  autoFocusSearch?: boolean;
+  onAutoFocusHandled?: () => void;
+  showPageHeader?: boolean;
 }
 
-interface LineListRowProps {
+interface LineListCardProps {
   line: BusLine;
   lang: Lang;
   now: Date;
   isFavorite: boolean;
   onSelectLine: (line: BusLine) => void;
+  onViewLineOnMap?: (line: BusLine) => void;
   onToggleFavorite: (lineId: string) => void;
 }
 
-function LineListRow({
+function getViaStopsPreview(line: BusLine, lang: Lang): ResolvedLabel[] {
+  const middle = line.stops.slice(1, -1);
+  if (middle.length === 0) return [];
+
+  const chosen: ResolvedLabel[] = [];
+  const seen = new Set<string>([
+    resolveHubName(line.origin_key, lang),
+    resolveHubName(line.destination_key, lang),
+  ]);
+
+  const tryAdd = (stop: BusStop) => {
+    const resolved = resolveStopLabel(stop, lang);
+    if (!resolved.text || seen.has(resolved.text)) return;
+    seen.add(resolved.text);
+    chosen.push(resolved);
+  };
+
+  for (const stop of middle) {
+    if (stop.hub_key && chosen.length < 3) {
+      tryAdd(stop);
+    }
+  }
+
+  if (chosen.length < 2) {
+    const step = Math.max(1, Math.floor(middle.length / 4));
+    for (let i = 0; i < middle.length && chosen.length < 3; i += step) {
+      tryAdd(middle[i]);
+    }
+  }
+
+  return chosen;
+}
+
+function LineListCard({
   line,
   lang,
   now,
   isFavorite,
   onSelectLine,
+  onViewLineOnMap,
   onToggleFavorite,
-}: LineListRowProps) {
+}: LineListCardProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const status = getLineServiceStatus(line.first_departure, line.last_departure, now);
+  const viaStops = useMemo(() => getViaStopsPreview(line, lang), [line, lang]);
+  const categoryLabel =
+    line.category === 'urban' ? t.explorer.tabs.urban : t.explorer.tabs.regional;
 
   return (
-    <div className="flex items-center hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors">
+    <article className="rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] p-3 shadow-2xs hover:border-[#0155A6]/40 dark:hover:border-[#34D399]/40 transition-colors">
       <button
         type="button"
         onClick={() => onSelectLine(line)}
         data-testid={`line-card-${line.id}`}
-        className="flex-1 min-w-0 text-start flex items-center gap-3 ps-3.5 pe-2 py-2.5 cursor-pointer touch-manipulation active:bg-[#E6EFF5] dark:active:bg-[#132E47]"
+        className="w-full text-start space-y-2 cursor-pointer touch-manipulation"
       >
-        <LineBadge number={line.number} color={line.color} size="md" />
-
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] truncate">
-            <BidiText label={{ text: resolveHubName(line.origin_key, lang), dir }} />
+        {/* Row 1: Badge + Route Title + Fare */}
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <LineBadge number={line.number} color={line.color} size="md" />
+            <div className="min-w-0 flex-1 flex items-center gap-1 text-xs font-semibold text-[#041626] dark:text-[#EFF6FA]">
+              <BidiText
+                label={{ text: resolveHubName(line.origin_key, lang), dir }}
+                className="truncate"
+              />
+              <span className="text-[#85A3BC] dark:text-[#4A657A] shrink-0">⇄</span>
+              <BidiText
+                label={{ text: resolveHubName(line.destination_key, lang), dir }}
+                className="truncate"
+              />
+            </div>
           </div>
-          <div className="text-[11px] text-[#526D82] dark:text-[#85A3BC] truncate mt-0.5 flex items-center gap-1">
-            <span>{lang === 'ar' ? '←' : '→'}</span>
-            <BidiText label={{ text: resolveHubName(line.destination_key, lang), dir }} />
-          </div>
-        </div>
 
-        <div className="shrink-0 text-end space-y-0.5">
-          <div className="text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA] tabular-nums flex items-center justify-end gap-1">
+          <div className="shrink-0 text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums flex items-center gap-1 whitespace-nowrap">
             <span dir="ltr">{formatMad(line.price_mad)}</span>
-            <span className="text-[#526D82] dark:text-[#85A3BC] font-normal">
+            <span className="text-[11px] font-medium text-[#526D82] dark:text-[#85A3BC]">
               {t.explorer.currency}
             </span>
           </div>
-          <div className="text-[10px] text-[#7C97AE] dark:text-[#6B8BA5] tabular-nums flex items-center justify-end gap-1.5">
-            {status && (
+        </div>
+
+        {/* Row 2: Real-Time Schedule Status Pill + Category & Stops Badge */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          {status ? (
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-semibold tabular-nums ${
+                status.isEndingSoon
+                  ? 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-800/70 dark:text-amber-300'
+                  : status.isActive
+                    ? 'bg-emerald-50 border-emerald-200 text-[#018A5B] dark:bg-emerald-950/60 dark:border-emerald-800/70 dark:text-[#34D399]'
+                    : 'bg-[#F4F8FB] border-[#DCE6EE] text-[#526D82] dark:bg-[#0D2236] dark:border-[#183550] dark:text-[#85A3BC]'
+              }`}
+            >
               <span
-                title={
-                  status.isEndingSoon
-                    ? status.minutesUntilEnd === 0
-                      ? t.explorer.lastBusNow
-                      : `${t.explorer.lastBusIn} ${status.minutesUntilEnd} ${t.explorer.minutesUnit}`
-                    : status.isActive
-                      ? t.explorer.serviceActive
-                      : `${t.explorer.serviceEnded} · ${t.explorer.serviceStarts} ${status.firstDeparture}`
-                }
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   status.isEndingSoon
                     ? 'bg-amber-500 dark:bg-amber-400'
                     : status.isActive
                       ? 'bg-[#01A069] dark:bg-[#34D399]'
-                      : 'bg-[#94A3B8] dark:bg-[#475569]'
+                      : 'bg-[#94A3B8] dark:bg-[#64748B]'
                 }`}
               />
-            )}
-            <span dir="ltr">{line.frequency_mins}</span>
-            <span>{t.explorer.minutesUnit}</span>
-          </div>
+              {status.isEndingSoon ? (
+                status.minutesUntilEnd === 0 ? (
+                  <span>{t.explorer.lastBusNow}</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <span>{t.explorer.lastBusIn}</span>
+                    <span dir="ltr">{status.minutesUntilEnd}</span>
+                    <span>{t.explorer.minutesUnit}</span>
+                  </span>
+                )
+              ) : status.isActive ? (
+                <span className="inline-flex items-center gap-1">
+                  <span>{t.explorer.serviceActive}</span>
+                  <span>·</span>
+                  <span>{t.explorer.frequencyPrefix}</span>
+                  <span dir="ltr">{line.frequency_mins}</span>
+                  <span>{t.explorer.minutesUnit}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  <span>{t.explorer.serviceEnded}</span>
+                  <span>·</span>
+                  <span>{t.explorer.serviceStarts}</span>
+                  <span dir="ltr">{status.firstDeparture}</span>
+                </span>
+              )}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#526D82] dark:text-[#85A3BC] tabular-nums">
+              <span>{t.explorer.frequencyPrefix}</span>
+              <span dir="ltr">{line.frequency_mins}</span>
+              <span>{t.explorer.minutesUnit}</span>
+            </span>
+          )}
+
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-[10px] font-medium text-[#4A657A] dark:text-[#85A3BC] tabular-nums shrink-0 whitespace-nowrap">
+            <span>{categoryLabel}</span>
+            <span>·</span>
+            <span dir="ltr">{line.stops.length}</span>
+            <span>{t.explorer.stopsCount}</span>
+          </span>
         </div>
+
+        {/* Row 3: Intermediate Stops Preview */}
+        {viaStops.length > 0 && (
+          <div className="text-[11px] text-[#526D82] dark:text-[#85A3BC] truncate">
+            <span className="font-medium text-[#4A657A] dark:text-[#9BB7CA] me-1">
+              {t.explorer.viaPrefix}
+            </span>
+            {viaStops.map((label, idx) => (
+              <Fragment key={`${line.id}-via-${idx}`}>
+                {idx > 0 && <span className="mx-1 text-[#85A3BC] dark:text-[#4A657A]">·</span>}
+                <BidiText label={label} />
+              </Fragment>
+            ))}
+          </div>
+        )}
       </button>
 
-      <button
-        type="button"
-        onClick={() => onToggleFavorite(line.id)}
-        aria-pressed={isFavorite}
-        aria-label={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
-        title={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
-        data-testid={`favorite-toggle-${line.id}`}
-        className={`shrink-0 p-2 me-1.5 rounded-md transition-colors cursor-pointer touch-manipulation ${
-          isFavorite
-            ? 'text-amber-500 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40'
-            : 'text-[#85A3BC] dark:text-[#4A657A] hover:text-[#041626] dark:hover:text-[#EFF6FA] hover:bg-[#E6EFF5] dark:hover:bg-[#132E47]'
-        }`}
-      >
-        <Star
-          className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current' : ''}`}
-          strokeWidth={1.75}
-        />
-      </button>
-    </div>
+      {/* Row 4: Action Bar */}
+      <div className="pt-2 mt-2 border-t border-[#EEF4F8] dark:border-[#132B42] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => (onViewLineOnMap ? onViewLineOnMap(line) : onSelectLine(line))}
+            data-testid={`line-map-view-${line.id}`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] hover:border-[#0155A6]/50 dark:hover:border-[#34D399]/50 text-[11px] font-medium text-[#041626] dark:text-[#EFF6FA] transition-colors cursor-pointer touch-manipulation"
+          >
+            <MapIcon className="w-3 h-3 text-[#0155A6] dark:text-[#38BDF8] shrink-0" strokeWidth={1.75} />
+            <span>{t.explorer.mapViewBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectLine(line)}
+            data-testid={`line-timetable-${line.id}`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] hover:border-[#0155A6]/50 dark:hover:border-[#34D399]/50 text-[11px] font-medium text-[#041626] dark:text-[#EFF6FA] transition-colors cursor-pointer touch-manipulation"
+          >
+            <Clock className="w-3 h-3 text-[#01A069] dark:text-[#34D399] shrink-0" strokeWidth={1.75} />
+            <span>{t.explorer.timetableBtn}</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(line.id)}
+          aria-pressed={isFavorite}
+          aria-label={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
+          title={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
+          data-testid={`favorite-toggle-${line.id}`}
+          className={`shrink-0 p-1.5 rounded-md border transition-colors cursor-pointer touch-manipulation ${
+            isFavorite
+              ? 'bg-amber-50 border-amber-200 text-amber-500 dark:bg-amber-950/50 dark:border-amber-800/70 dark:text-amber-400'
+              : 'bg-[#F4F8FB] border-[#DCE6EE] text-[#85A3BC] dark:bg-[#0D2236] dark:border-[#183550] dark:text-[#4A657A] hover:text-[#041626] dark:hover:text-[#EFF6FA]'
+          }`}
+        >
+          <Star
+            className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current' : ''}`}
+            strokeWidth={1.75}
+          />
+        </button>
+      </div>
+    </article>
   );
 }
 
@@ -144,36 +278,54 @@ export function LineExplorer({
   favoriteIds,
   onToggleFavorite,
   onSelectLine,
+  onViewLineOnMap,
   onChangeDirection,
   onFocusStop,
   onReportLine,
   onStartRideLine,
+  autoFocusSearch = false,
+  onAutoFocusHandled,
+  showPageHeader = false,
 }: LineExplorerProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const [category, setCategory] = useState<LineCategoryFilter>('all');
   const [query, setQuery] = useState('');
   const [now, setNow] = useState(() => new Date());
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    if (!selectedLine && autoFocusSearch) {
+      searchInputRef.current?.focus();
+      onAutoFocusHandled?.();
+    }
+  }, [selectedLine, autoFocusSearch, onAutoFocusHandled]);
+
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
   const counts = useMemo(() => {
     let urban = 0;
     let regional = 0;
+    let favorites = 0;
     for (const l of lines) {
       if (l.category === 'urban') urban++;
       else regional++;
+      if (favoriteSet.has(l.id)) favorites++;
     }
-    return { all: lines.length, urban, regional };
-  }, [lines]);
+    return { all: lines.length, urban, regional, favorites };
+  }, [lines, favoriteSet]);
 
   const filteredLines = useMemo(() => {
     const q = normalizeSearchText(query);
     return lines.filter((line) => {
-      if (category !== 'all' && line.category !== category) {
+      if (category === 'favorites') {
+        if (!favoriteSet.has(line.id)) return false;
+      } else if (category !== 'all' && line.category !== category) {
         return false;
       }
       if (!q) return true;
@@ -206,9 +358,7 @@ export function LineExplorer({
         return sEn.includes(q) || sAr.includes(q) || hEn.includes(q) || hAr.includes(q);
       });
     });
-  }, [lines, category, query]);
-
-  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+  }, [lines, category, query, favoriteSet]);
 
   const { favoriteLines, regularLines } = useMemo(() => {
     const favs: BusLine[] = [];
@@ -239,7 +389,7 @@ export function LineExplorer({
       direction === 'outbound' ? selectedLine.destination_key : selectedLine.origin_key;
 
     return (
-      <div dir={dir} className="flex flex-col h-full">
+      <div dir={dir} className="flex flex-col h-full bg-white dark:bg-[#081828]">
         {/* Detail Header */}
         <div className="p-3.5 border-b border-[#DCE6EE] dark:border-[#183550] space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -258,6 +408,18 @@ export function LineExplorer({
             </button>
 
             <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              {onViewLineOnMap && (
+                <button
+                  type="button"
+                  onClick={() => onViewLineOnMap(selectedLine)}
+                  data-testid="detail-map-view-btn"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#EEF5F9] dark:bg-[#0D2236] text-[11px] font-medium text-[#0155A6] dark:text-[#38BDF8] hover:bg-[#E1EEF6] dark:hover:bg-[#132E47] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <MapIcon className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                  <span>{t.explorer.mapViewBtn}</span>
+                </button>
+              )}
+
               <ShareButton
                 lang={lang}
                 label={t.explorer.shareLine}
@@ -580,15 +742,28 @@ export function LineExplorer({
   }
 
   return (
-    <div dir={dir} className="flex flex-col h-full">
+    <div dir={dir} className="flex flex-col h-full bg-[#F4F8FB] dark:bg-[#05101C]">
       {/* Search & Filter Header */}
-      <div className="p-3.5 border-b border-[#DCE6EE] dark:border-[#183550] space-y-2.5">
+      <div className="shrink-0 bg-white dark:bg-[#081828] p-3.5 border-b border-[#DCE6EE] dark:border-[#183550] space-y-2.5">
+        {showPageHeader && (
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-sm font-bold tracking-tight text-[#041626] dark:text-[#EFF6FA] truncate">
+              {t.explorer.pageTitle}
+            </h1>
+            <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-[#EEF5F9] dark:bg-[#0D2236] border-[#DCE6EE] dark:border-[#183550] text-[#0155A6] dark:text-[#34D399] tabular-nums inline-flex items-center gap-1">
+              <span dir="ltr">{lines.length}</span>
+              <span>{t.app.linesCountUnit}</span>
+            </span>
+          </div>
+        )}
+
         <div className="relative">
           <Search
             className="w-4 h-4 text-[#7C97AE] dark:text-[#6B8BA5] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
             strokeWidth={1.75}
           />
           <input
+            ref={searchInputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -608,13 +783,14 @@ export function LineExplorer({
           )}
         </div>
 
-        {/* Clean Segmented Tabs */}
-        <div className="grid grid-cols-3 gap-1 bg-[#F2F7FA] dark:bg-[#0D2236] p-0.5 rounded-lg border border-[#DCE6EE] dark:border-[#183550]">
+        {/* Scrollable Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(
             [
               { key: 'all', label: t.explorer.tabs.all, count: counts.all },
               { key: 'urban', label: t.explorer.tabs.urban, count: counts.urban },
               { key: 'regional', label: t.explorer.tabs.regional, count: counts.regional },
+              { key: 'favorites', label: t.explorer.tabs.favorites, count: counts.favorites },
             ] as const
           ).map((tab) => {
             const active = category === tab.key;
@@ -624,19 +800,27 @@ export function LineExplorer({
                 type="button"
                 onClick={() => setCategory(tab.key)}
                 data-testid={`tab-${tab.key}`}
-                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`shrink-0 inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-white dark:bg-[#081828] text-[#041626] dark:text-[#EFF6FA] shadow-xs'
-                    : 'text-[#526D82] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA]'
+                    ? 'bg-[#0155A6] border-[#0155A6] text-white dark:bg-[#01A069] dark:border-[#01A069]'
+                    : 'bg-[#F4F8FB] dark:bg-[#0D2236] border-[#DCE6EE] dark:border-[#183550] text-[#526D82] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA]'
                 }`}
               >
-                <span className="truncate">{tab.label}</span>
+                {tab.key === 'favorites' && (
+                  <Star
+                    className={`w-3 h-3 shrink-0 ${
+                      active ? 'fill-current' : 'text-amber-500 dark:text-amber-400'
+                    }`}
+                    strokeWidth={1.75}
+                  />
+                )}
+                <span>{tab.label}</span>
                 <span
                   dir="ltr"
-                  className={`tabular-nums text-[11px] ${
+                  className={`tabular-nums text-[10px] px-1.5 py-0.5 rounded-full leading-none ${
                     active
-                      ? 'text-[#01A069] dark:text-[#34D399] font-semibold'
-                      : 'text-[#7C97AE] dark:text-[#6B8BA5]'
+                      ? 'bg-white/20 text-white font-semibold'
+                      : 'bg-white dark:bg-[#081828] text-[#526D82] dark:text-[#85A3BC]'
                   }`}
                 >
                   {tab.count}
@@ -647,14 +831,16 @@ export function LineExplorer({
         </div>
       </div>
 
-      {/* Flush Hairline Timetable Rows */}
+      {/* Real-Data Line Cards List */}
       <div
         key="all-lines-list"
-        className="flex-1 min-h-0 overflow-y-auto transit-scroll divide-y divide-[#E6EFF5] dark:divide-[#152D44]"
+        className="flex-1 min-h-0 overflow-y-auto transit-scroll p-3 space-y-2.5"
       >
         {filteredLines.length === 0 ? (
           <div className="text-center py-10 px-4 space-y-2">
-            <p className="text-xs text-[#526D82] dark:text-[#85A3BC]">{t.explorer.noResults}</p>
+            <p className="text-xs text-[#526D82] dark:text-[#85A3BC]">
+              {category === 'favorites' && !query ? t.explorer.noFavorites : t.explorer.noResults}
+            </p>
             {query && (
               <button
                 type="button"
@@ -665,13 +851,26 @@ export function LineExplorer({
               </button>
             )}
           </div>
+        ) : category === 'favorites' ? (
+          filteredLines.map((line) => (
+            <LineListCard
+              key={line.id}
+              line={line}
+              lang={lang}
+              now={now}
+              isFavorite
+              onSelectLine={onSelectLine}
+              onViewLineOnMap={onViewLineOnMap}
+              onToggleFavorite={onToggleFavorite}
+            />
+          ))
         ) : (
           <>
             {favoriteLines.length > 0 && (
               <>
                 <div
                   data-testid="favorites-section-header"
-                  className="px-3.5 py-1.5 bg-[#F8FBFD] dark:bg-[#061321] flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400"
+                  className="px-1 pt-0.5 flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400"
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Star className="w-3 h-3 fill-current shrink-0" strokeWidth={1.75} />
@@ -682,18 +881,19 @@ export function LineExplorer({
                   </span>
                 </div>
                 {favoriteLines.map((line) => (
-                  <LineListRow
+                  <LineListCard
                     key={line.id}
                     line={line}
                     lang={lang}
                     now={now}
                     isFavorite
                     onSelectLine={onSelectLine}
+                    onViewLineOnMap={onViewLineOnMap}
                     onToggleFavorite={onToggleFavorite}
                   />
                 ))}
                 {regularLines.length > 0 && (
-                  <div className="px-3.5 py-1.5 bg-[#F8FBFD] dark:bg-[#061321] text-[10px] font-semibold uppercase tracking-wider text-[#526D82] dark:text-[#85A3BC]">
+                  <div className="px-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#526D82] dark:text-[#85A3BC]">
                     {t.explorer.allLinesSection}
                   </div>
                 )}
@@ -701,13 +901,14 @@ export function LineExplorer({
             )}
 
             {regularLines.map((line) => (
-              <LineListRow
+              <LineListCard
                 key={line.id}
                 line={line}
                 lang={lang}
                 now={now}
                 isFavorite={false}
                 onSelectLine={onSelectLine}
+                onViewLineOnMap={onViewLineOnMap}
                 onToggleFavorite={onToggleFavorite}
               />
             ))}

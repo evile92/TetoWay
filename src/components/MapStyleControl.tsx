@@ -127,7 +127,7 @@ export function MapStyleControl({
   return (
     <div
       ref={containerRef}
-      className="absolute right-[10px] top-[calc(3.75rem+env(safe-area-inset-top)+98px)] z-20"
+      className="absolute right-[10px] top-[calc(6.75rem+env(safe-area-inset-top)+98px)] md:top-[calc(3.75rem+env(safe-area-inset-top)+98px)] z-20"
     >
       <button
         type="button"

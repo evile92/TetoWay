@@ -12,8 +12,10 @@
     "reloadBtn": "إعادة تحميل التطبيق"
   },
   "nav": {
+    "map": "الخريطة",
     "explorer": "الخطوط",
     "planner": "الرحلات",
+    "more": "المزيد",
     "editor": "المحرر",
     "showOsm": "محطات الخريطة",
     "hideOsm": "إخفاء المحطات",
@@ -22,13 +24,20 @@
     "langBadge": "العربية"
   },
   "explorer": {
+    "pageTitle": "خطوط الحافلات ومواعيدها",
     "searchPlaceholder": "ابحث برقم الخط أو اسم الحي أو المحطة...",
+    "mapSearchPlaceholder": "إلى أين؟ ابحث عن خط أو محطة...",
     "tabs": {
       "all": "الكل",
       "urban": "داخل المدينة",
-      "regional": "النواحي"
+      "regional": "النواحي",
+      "favorites": "المفضلة"
     },
     "noResults": "لا توجد خطوط تطابق بحثك.",
+    "noFavorites": "لا توجد خطوط مفضلة بعد. اضغط على أيقونة النجمة في أي خط لحفظه هنا.",
+    "viaPrefix": "عبر:",
+    "mapViewBtn": "عرض على الخريطة",
+    "timetableBtn": "المحطات والمواعيد",
     "clearSearch": "مسح البحث",
     "backToAll": "جميع الخطوط",
     "outbound": "ذهاب",
@@ -136,7 +145,8 @@
     "savedPlaceRemove": "حذف",
     "savedPlaceCancel": "إلغاء",
     "savedPlaceGpsLabel": "موقعي الحالي",
-    "popularDestinationsTitle": "وجهات سريعة في تطوان"
+    "popularDestinationsTitle": "وجهات سريعة في تطوان",
+    "viewOnMap": "عرض على الخريطة"
   },
   "editor": {
     "bannerTitle": "لوحة التحكم الخاصة",
@@ -379,5 +389,12 @@
     "voiceTransferPrefix": "انزل الآن للتبديل في محطة",
     "voicePassedText": "تنبيه. يبدو أنك تجاوزت محطة نزولك.",
     "voiceTestText": "تنبيهات مرافقة الرحلة تعمل بنجاح."
+  },
+  "more": {
+    "title": "الإعدادات والمزيد",
+    "appearance": "المظهر",
+    "language": "اللغة",
+    "mapLayers": "الخريطة والعمل بدون إنترنت",
+    "support": "المساعدة والمعلومات"
   }
 }

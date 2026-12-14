@@ -153,3 +153,15 @@
 .maplibregl-ctrl-top-left {
   margin-top: calc(3.75rem + env(safe-area-inset-top));
 }
+
+@media (max-width: 767px) {
+  .maplibregl-ctrl-top-right,
+  .maplibregl-ctrl-top-left {
+    margin-top: calc(6.75rem + env(safe-area-inset-top));
+  }
+
+  .maplibregl-ctrl-bottom-left,
+  .maplibregl-ctrl-bottom-right {
+    margin-bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+}

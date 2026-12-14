@@ -6,9 +6,11 @@ export type MapStylePreset = 'default' | 'grayscale' | 'contrast' | 'satellite';
 
 export type AppMode = 'explorer' | 'planner' | 'editor';
 
+export type MobileTab = 'map' | 'lines' | 'planner' | 'more';
+
 export type LineCategory = 'urban' | 'regional';
 
-export type LineCategoryFilter = 'all' | LineCategory;
+export type LineCategoryFilter = 'all' | LineCategory | 'favorites';
 
 export type DirectionMode = 'outbound' | 'inbound';
 
