@@ -397,17 +397,17 @@ export function LineExplorer({
               type="button"
               onClick={() => onSelectLine(null)}
               data-testid="back-to-lines"
-              className="inline-flex items-center gap-1.5 py-1.5 px-2 -ms-2 rounded-md text-xs font-medium text-[#4A657A] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA] active:bg-[#EEF5F9] dark:active:bg-[#0D2236] transition-colors cursor-pointer touch-manipulation"
+              className="inline-flex items-center gap-1.5 py-1.5 px-2 -ms-2 rounded-md text-xs font-medium text-[#4A657A] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA] active:bg-[#EEF5F9] dark:active:bg-[#0D2236] transition-colors cursor-pointer touch-manipulation shrink-0 whitespace-nowrap"
             >
               {lang === 'ar' ? (
-                <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
               ) : (
-                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
               )}
               <span>{t.explorer.backToAll}</span>
             </button>
 
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
               {onViewLineOnMap && (
                 <button
                   type="button"
@@ -424,6 +424,7 @@ export function LineExplorer({
                 lang={lang}
                 label={t.explorer.shareLine}
                 testId="share-line-btn"
+                iconOnlyOnMobile
                 getSharePayload={() => ({
                   url: buildShareUrl({
                     lang,
@@ -445,17 +446,12 @@ export function LineExplorer({
                 onClick={() => onReportLine(selectedLine)}
                 data-testid="report-line-btn"
                 title={t.explorer.reportError}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] hover:border-amber-300 dark:hover:border-amber-700/60 text-[11px] font-medium text-[#4A657A] dark:text-[#85A3BC] hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                aria-label={t.explorer.reportError}
+                className="inline-flex items-center gap-1 p-1.5 md:px-2 md:py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] hover:border-amber-300 dark:hover:border-amber-700/60 text-[11px] font-medium text-[#4A657A] dark:text-[#85A3BC] hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <Flag className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-                <span>{t.explorer.reportError}</span>
+                <span className="hidden md:inline">{t.explorer.reportError}</span>
               </button>
-
-              <span className="text-[11px] font-medium px-2 py-1 rounded-md bg-[#EEF5F9] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-[#0155A6] dark:text-[#38BDF8] whitespace-nowrap">
-                {selectedLine.category === 'urban'
-                  ? t.explorer.tabs.urban
-                  : t.explorer.tabs.regional}
-              </span>
             </div>
           </div>
 
@@ -469,8 +465,8 @@ export function LineExplorer({
                 <span>{lang === 'ar' ? '←' : '→'}</span>
                 <BidiText label={{ text: resolveHubName(endHubKey, lang), dir }} />
               </div>
-              {serviceStatus && (
-                <div className="mt-1.5">
+              <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                {serviceStatus && (
                   <span
                     data-testid="line-service-status"
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-semibold tabular-nums ${
@@ -517,8 +513,14 @@ export function LineExplorer({
                       </span>
                     )}
                   </span>
-                </div>
-              )}
+                )}
+
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EEF5F9] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-[#0155A6] dark:text-[#38BDF8] whitespace-nowrap">
+                  {selectedLine.category === 'urban'
+                    ? t.explorer.tabs.urban
+                    : t.explorer.tabs.regional}
+                </span>
+              </div>
             </div>
             <button
               type="button"
