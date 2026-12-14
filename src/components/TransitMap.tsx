@@ -301,6 +301,23 @@ function ensureSourcesAndLayers(
     });
   }
 
+  if (!map.getLayer('network-lines-hit')) {
+    map.addLayer({
+      id: 'network-lines-hit',
+      type: 'line',
+      source: 'network-lines-source',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': '#000000',
+        'line-width': 16,
+        'line-opacity': 0,
+      },
+    });
+  }
+
   if (!map.getSource('active-routes-source')) {
     map.addSource('active-routes-source', {
       type: 'geojson',
@@ -452,6 +469,9 @@ export function TransitMap({
   const prevLiveLngRef = useRef<number | null>(null);
   const busFacingRightRef = useRef<boolean>(false);
   const stopMarkersByIdRef = useRef<globalThis.Map<string, Marker>>(new globalThis.Map());
+  const stopPopupOpenersRef = useRef<globalThis.Map<string, (toggle?: boolean) => void>>(
+    new globalThis.Map(),
+  );
   const popupRef = useRef<Popup | null>(null);
   const appliedThemeRef = useRef<Theme>(theme);
   const appliedLangRef = useRef<Lang>(lang);
@@ -550,7 +570,7 @@ export function TransitMap({
 
     map.on('style.load', handleStyleLoad);
 
-    map.on('click', 'network-lines-layer', (e: MapLayerMouseEvent) => {
+    map.on('click', 'network-lines-hit', (e: MapLayerMouseEvent) => {
       if (pickModeRef.current !== 'none' || rideActiveRef.current) return;
       const feature = e.features?.[0];
       const lineId = feature?.properties?.id;
@@ -562,13 +582,13 @@ export function TransitMap({
       }
     });
 
-    map.on('mouseenter', 'network-lines-layer', () => {
+    map.on('mouseenter', 'network-lines-hit', () => {
       if (pickModeRef.current === 'none' && !rideActiveRef.current) {
         map.getCanvas().style.cursor = 'pointer';
       }
     });
 
-    map.on('mouseleave', 'network-lines-layer', () => {
+    map.on('mouseleave', 'network-lines-hit', () => {
       map.getCanvas().style.cursor = pickModeRef.current !== 'none' ? 'crosshair' : '';
     });
 
@@ -645,6 +665,7 @@ export function TransitMap({
 
     mapRef.current = map;
     const stopMarkersMap = stopMarkersByIdRef.current;
+    const stopPopupOpenersMap = stopPopupOpenersRef.current;
 
     return () => {
       popupRef.current?.remove();
@@ -655,6 +676,7 @@ export function TransitMap({
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       stopMarkersMap.clear();
+      stopPopupOpenersMap.clear();
       lastAppliedFocusSeqRef.current = 0;
       map.remove();
       mapRef.current = null;
@@ -875,6 +897,7 @@ export function TransitMap({
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
     stopMarkersByIdRef.current.clear();
+    stopPopupOpenersRef.current.clear();
 
     const t = TRANSLATIONS[lang];
     const ringBorderClass =
@@ -911,49 +934,66 @@ export function TransitMap({
       el: HTMLElement,
       stop: BusStop,
       subtitle: string,
-      nearbyLines: BusLine[],
+      getNearbyLines: () => BusLine[],
       sectionTitle: string,
     ) => {
-      const label = resolveStopLabel(stop, lang);
-      const popupDom = buildStopPopupElement({
-        lang,
-        titleText: label.text,
-        titleDir: label.dir,
-        subtitleText: subtitle,
-        nearbyLines,
-        sectionTitle,
-        emptyText: t.map.noNearbyLines,
-        originActionLabel: t.map.useAsOrigin,
-        destActionLabel: t.map.useAsDestination,
-        onPickLine: (picked) => {
-          popupRef.current?.remove();
-          onSelectLineRef.current(picked);
-        },
-        onUseAsOrigin: () => {
-          popupRef.current?.remove();
-          onSetOriginFromStopRef.current({ lat: stop.lat, lng: stop.lng });
-        },
-        onUseAsDestination: () => {
-          popupRef.current?.remove();
-          onSetDestinationFromStopRef.current({ lat: stop.lat, lng: stop.lng });
-        },
-      });
-
-      const popup = new Popup({ offset: 12, maxWidth: '285px' }).setDOMContent(popupDom);
       const marker = new Marker({ element: el })
         .setLngLat([stop.lng, stop.lat])
-        .setPopup(popup)
         .addTo(map);
 
-      el.addEventListener('click', () => {
-        if (popupRef.current && popupRef.current !== popup) {
+      let cachedPopup: Popup | null = null;
+      const openPopup = (toggle = true) => {
+        if (!cachedPopup) {
+          const label = resolveStopLabel(stop, lang);
+          const popupDom = buildStopPopupElement({
+            lang,
+            titleText: label.text,
+            titleDir: label.dir,
+            subtitleText: subtitle,
+            nearbyLines: getNearbyLines(),
+            sectionTitle,
+            emptyText: t.map.noNearbyLines,
+            originActionLabel: t.map.useAsOrigin,
+            destActionLabel: t.map.useAsDestination,
+            onPickLine: (picked) => {
+              popupRef.current?.remove();
+              onSelectLineRef.current(picked);
+            },
+            onUseAsOrigin: () => {
+              popupRef.current?.remove();
+              onSetOriginFromStopRef.current({ lat: stop.lat, lng: stop.lng });
+            },
+            onUseAsDestination: () => {
+              popupRef.current?.remove();
+              onSetDestinationFromStopRef.current({ lat: stop.lat, lng: stop.lng });
+            },
+          });
+          cachedPopup = new Popup({ offset: 12, maxWidth: '285px' }).setDOMContent(popupDom);
+        }
+
+        if (popupRef.current === cachedPopup && cachedPopup.isOpen()) {
+          if (toggle) {
+            cachedPopup.remove();
+          }
+          return;
+        }
+
+        if (popupRef.current && popupRef.current !== cachedPopup) {
           popupRef.current.remove();
         }
-        popupRef.current = popup;
+        popupRef.current = cachedPopup;
+        cachedPopup.setLngLat([stop.lng, stop.lat]).addTo(map);
+      };
+
+      el.addEventListener('click', (ev) => {
+        if (pickModeRef.current !== 'none') return;
+        ev.stopPropagation();
+        openPopup(true);
       });
 
       markersRef.current.push(marker);
       stopMarkersByIdRef.current.set(stop.id, marker);
+      stopPopupOpenersRef.current.set(stop.id, openPopup);
     };
 
     if (rideLeg) {
@@ -986,16 +1026,16 @@ export function TransitMap({
           el.textContent = String(seq);
         }
 
-        const nearby = getLinesServingPoint(stop.lat, stop.lng, lines, {
-          excludeLineId: rideLeg.line.id,
-          hubKey: stop.hub_key,
-          maxMeters: 120,
-        });
         mountStopMarkerWithPopup(
           el,
           stop,
           `${t.map.stopPopupSequence} ${seq}`,
-          nearby,
+          () =>
+            getLinesServingPoint(stop.lat, stop.lng, lines, {
+              excludeLineId: rideLeg.line.id,
+              hubKey: stop.hub_key,
+              maxMeters: 120,
+            }),
           t.map.nearbyLinesTitle,
         );
       });
@@ -1035,16 +1075,16 @@ export function TransitMap({
         dot.textContent = String(seq);
         el.appendChild(dot);
 
-        const nearby = getLinesServingPoint(stop.lat, stop.lng, lines, {
-          excludeLineId: selectedLine.id,
-          hubKey: stop.hub_key,
-          maxMeters: 120,
-        });
         mountStopMarkerWithPopup(
           el,
           stop,
           `${t.map.stopPopupSequence} ${seq}`,
-          nearby,
+          () =>
+            getLinesServingPoint(stop.lat, stop.lng, lines, {
+              excludeLineId: selectedLine.id,
+              hubKey: stop.hub_key,
+              maxMeters: 120,
+            }),
           t.map.nearbyLinesTitle,
         );
       });
@@ -1070,7 +1110,7 @@ export function TransitMap({
           stopEl,
           nearMeResult.nearestStop,
           `${nearMeResult.distanceMeters} ${t.planner.metersUnit}`,
-          nearMeResult.servingLines,
+          () => nearMeResult.servingLines,
           t.planner.linesServingStop,
         );
 
@@ -1083,7 +1123,7 @@ export function TransitMap({
             altEl,
             alt.stop,
             `${alt.distanceMeters} ${t.planner.metersUnit}`,
-            alt.servingLines,
+            () => alt.servingLines,
             t.planner.linesServingStop,
           );
         });
@@ -1270,14 +1310,9 @@ export function TransitMap({
     }
 
     if (focusTarget.openStopId) {
-      const marker = stopMarkersByIdRef.current.get(focusTarget.openStopId);
-      if (marker) {
-        const popup = marker.getPopup();
-        if (popup && !popup.isOpen()) {
-          popupRef.current?.remove();
-          popupRef.current = popup;
-          marker.togglePopup();
-        }
+      const openStopPopup = stopPopupOpenersRef.current.get(focusTarget.openStopId);
+      if (openStopPopup) {
+        openStopPopup(false);
       }
     }
   }, [styleRevision, focusTarget]);

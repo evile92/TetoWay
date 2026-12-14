@@ -66,7 +66,7 @@ function LineListRow({
         type="button"
         onClick={() => onSelectLine(line)}
         data-testid={`line-card-${line.id}`}
-        className="flex-1 min-w-0 text-start flex items-center gap-3 ps-3.5 pe-2 py-2.5 cursor-pointer"
+        className="flex-1 min-w-0 text-start flex items-center gap-3 ps-3.5 pe-2 py-2.5 cursor-pointer active:bg-[#E6EFF5] dark:active:bg-[#132E47]"
       >
         <LineBadge number={line.number} color={line.color} size="md" />
 
