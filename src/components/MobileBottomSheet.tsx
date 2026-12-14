@@ -276,7 +276,7 @@ export function MobileBottomSheet({
       dir={dir}
       data-testid="mobile-bottom-sheet"
       style={{ transform: getSnapTransform(snap) }}
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 h-[84dvh] bg-white dark:bg-[#081828] border-t border-[#DCE6EE] dark:border-[#183550] rounded-t-xl shadow-lg flex flex-col will-change-transform [contain:layout_style] transition-transform duration-200 ease-out"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 h-[84dvh] bg-white dark:bg-[#081828] border-t border-[#DCE6EE] dark:border-[#183550] rounded-t-xl shadow-lg flex flex-col will-change-transform transition-transform duration-200 ease-out"
     >
       <div
         onPointerDown={handlePointerDown}
@@ -284,7 +284,7 @@ export function MobileBottomSheet({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
         onClickCapture={handleHeaderClickCapture}
-        className="shrink-0 px-3.5 pt-2 pb-2 border-b border-[#DCE6EE] dark:border-[#183550] touch-none"
+        className="shrink-0 px-3 pt-2 pb-2 border-b border-[#DCE6EE] dark:border-[#183550] touch-none"
       >
         <div className="flex justify-center mb-1.5">
           <div className="w-9 h-1 rounded-full bg-[#C4D6E2] dark:bg-[#1B3B59]" />
@@ -339,6 +339,7 @@ export function MobileBottomSheet({
                 isCached={isOfflineCached}
                 onClick={onOpenOfflineModal}
                 testId="mobile-offline-map-btn"
+                compact
               />
             )}
 
