@@ -5,7 +5,7 @@ import type {
   ReactNode,
   TouchEvent as ReactTouchEvent,
 } from 'react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TRANSLATIONS } from '../i18n';
 import type { AppMode, Lang, SheetSnap } from '../types/transit';
 import { ContactFooter } from './ContactFooter';
@@ -23,6 +23,12 @@ interface MobileBottomSheetProps {
   onOpenReport: () => void;
   rideHeader?: ReactNode;
   children: ReactNode;
+}
+
+function getSnapTransform(snap: SheetSnap): string {
+  if (snap === 'expanded') return 'translate3d(0, 0, 0)';
+  if (snap === 'half') return 'translate3d(0, 36dvh, 0)';
+  return 'translate3d(0, calc(84dvh - 76px), 0)';
 }
 
 function findScrollableAncestor(
@@ -61,28 +67,32 @@ export function MobileBottomSheet({
 }: MobileBottomSheetProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const dragStartY = useRef<number | null>(null);
+  const dragBaseYRef = useRef<number>(0);
   const dragPointerId = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
   const suppressNextClickRef = useRef(false);
   const bodyTouchStartY = useRef<number | null>(null);
   const bodyTouchStartX = useRef<number | null>(null);
   const bodyScrollElRef = useRef<HTMLElement | null>(null);
-  const [dragOffsetY, setDragOffsetY] = useState<number | null>(null);
+  const [delayedExpanded, setDelayedExpanded] = useState(snap === 'expanded');
+  const useCompactPadding = snap !== 'expanded' && !delayedExpanded;
 
-  const baseHeight =
-    snap === 'collapsed'
-      ? '76px'
-      : snap === 'half'
-        ? '48dvh'
-        : '84dvh';
+  useEffect(() => {
+    const isExpanded = snap === 'expanded';
+    if (isExpanded === delayedExpanded) return;
+    const id = window.setTimeout(
+      () => setDelayedExpanded(isExpanded),
+      isExpanded ? 0 : 210,
+    );
+    return () => window.clearTimeout(id);
+  }, [snap, delayedExpanded]);
 
-  const heightClass =
-    snap === 'collapsed'
-      ? 'h-[76px]'
-      : snap === 'half'
-        ? 'h-[48dvh]'
-        : 'h-[84dvh]';
+  function getMaxCollapsedY(): number {
+    const sheetHeight = sheetRef.current?.offsetHeight ?? Math.round(window.innerHeight * 0.84);
+    return Math.max(0, sheetHeight - 76);
+  }
 
   function releaseCapture(e: ReactPointerEvent<HTMLDivElement>) {
     try {
@@ -96,6 +106,12 @@ export function MobileBottomSheet({
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     dragStartY.current = e.clientY;
+    dragBaseYRef.current =
+      snap === 'expanded'
+        ? 0
+        : snap === 'half'
+          ? Math.round(window.innerHeight * 0.36)
+          : getMaxCollapsedY();
     dragPointerId.current = e.pointerId;
     isDraggingRef.current = false;
     suppressNextClickRef.current = false;
@@ -109,6 +125,9 @@ export function MobileBottomSheet({
       if (Math.abs(deltaY) < 8) return;
       isDraggingRef.current = true;
       suppressNextClickRef.current = true;
+      if (sheetRef.current) {
+        sheetRef.current.style.transition = 'none';
+      }
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -116,7 +135,11 @@ export function MobileBottomSheet({
       }
     }
 
-    setDragOffsetY(deltaY);
+    if (sheetRef.current) {
+      const maxY = getMaxCollapsedY();
+      const nextY = Math.min(maxY, Math.max(0, dragBaseYRef.current + deltaY));
+      sheetRef.current.style.transform = `translate3d(0, ${nextY}px, 0)`;
+    }
   }
 
   function handlePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
@@ -128,22 +151,30 @@ export function MobileBottomSheet({
     dragStartY.current = null;
     dragPointerId.current = null;
     isDraggingRef.current = false;
-    setDragOffsetY(null);
 
-    if (!wasDragging || Math.abs(deltaY) < 20) return;
+    let targetSnap: SheetSnap = snap;
+    if (wasDragging && Math.abs(deltaY) >= 20) {
+      const fullJumpThreshold = window.innerHeight * 0.45;
+      if (deltaY < -fullJumpThreshold && snap === 'collapsed') {
+        targetSnap = 'expanded';
+      } else if (deltaY < -20) {
+        if (snap === 'collapsed') targetSnap = 'half';
+        else if (snap === 'half') targetSnap = 'expanded';
+      } else if (deltaY > fullJumpThreshold && snap === 'expanded') {
+        targetSnap = 'collapsed';
+      } else if (deltaY > 20) {
+        if (snap === 'expanded') targetSnap = 'half';
+        else if (snap === 'half') targetSnap = 'collapsed';
+      }
+    }
 
-    const fullJumpThreshold = window.innerHeight * 0.45;
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = '';
+      sheetRef.current.style.transform = getSnapTransform(targetSnap);
+    }
 
-    if (deltaY < -fullJumpThreshold && snap === 'collapsed') {
-      onChangeSnap('expanded');
-    } else if (deltaY < -20) {
-      if (snap === 'collapsed') onChangeSnap('half');
-      else if (snap === 'half') onChangeSnap('expanded');
-    } else if (deltaY > fullJumpThreshold && snap === 'expanded') {
-      onChangeSnap('collapsed');
-    } else if (deltaY > 20) {
-      if (snap === 'expanded') onChangeSnap('half');
-      else if (snap === 'half') onChangeSnap('collapsed');
+    if (targetSnap !== snap) {
+      onChangeSnap(targetSnap);
     }
   }
 
@@ -153,7 +184,10 @@ export function MobileBottomSheet({
     dragPointerId.current = null;
     isDraggingRef.current = false;
     suppressNextClickRef.current = false;
-    setDragOffsetY(null);
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = '';
+      sheetRef.current.style.transform = getSnapTransform(snap);
+    }
   }
 
   function handleHeaderClickCapture(e: ReactMouseEvent<HTMLDivElement>) {
@@ -238,16 +272,11 @@ export function MobileBottomSheet({
 
   return (
     <div
+      ref={sheetRef}
       dir={dir}
       data-testid="mobile-bottom-sheet"
-      style={
-        dragOffsetY !== null
-          ? { height: `clamp(76px, calc(${baseHeight} - ${dragOffsetY}px), 90dvh)` }
-          : undefined
-      }
-      className={`md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#081828] border-t border-[#DCE6EE] dark:border-[#183550] rounded-t-xl shadow-lg flex flex-col ${
-        dragOffsetY !== null ? 'transition-none' : `transition-[height] duration-200 ease-out ${heightClass}`
-      }`}
+      style={{ transform: getSnapTransform(snap) }}
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 h-[84dvh] bg-white dark:bg-[#081828] border-t border-[#DCE6EE] dark:border-[#183550] rounded-t-xl shadow-lg flex flex-col will-change-transform [contain:layout_style] transition-transform duration-200 ease-out"
     >
       <div
         onPointerDown={handlePointerDown}
@@ -349,23 +378,26 @@ export function MobileBottomSheet({
         </div>
       </div>
 
-      {snap !== 'collapsed' && (
-        <>
-          <div
-            onTouchStart={handleBodyTouchStart}
-            onTouchEnd={handleBodyTouchEnd}
-            onTouchCancel={handleBodyTouchCancel}
-            className="flex-1 min-h-0 overflow-hidden"
-          >
-            {children}
-          </div>
-          <ContactFooter
-            lang={lang}
-            onOpenReport={onOpenReport}
-            className="pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
-          />
-        </>
-      )}
+      <div
+        aria-hidden={snap === 'collapsed'}
+        className={`flex-1 min-h-0 flex flex-col ${
+          snap === 'collapsed' ? 'pointer-events-none' : 'pointer-events-auto'
+        } ${useCompactPadding ? 'pb-[36dvh]' : ''}`}
+      >
+        <div
+          onTouchStart={handleBodyTouchStart}
+          onTouchEnd={handleBodyTouchEnd}
+          onTouchCancel={handleBodyTouchCancel}
+          className="flex-1 min-h-0 overflow-hidden"
+        >
+          {children}
+        </div>
+        <ContactFooter
+          lang={lang}
+          onOpenReport={onOpenReport}
+          className="pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        />
+      </div>
     </div>
   );
 }
