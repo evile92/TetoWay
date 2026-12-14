@@ -21,7 +21,9 @@
     "hideOsm": "Hide OSM",
     "lightTheme": "Day",
     "darkTheme": "Night",
-    "langBadge": "EN"
+    "langBadge": "EN",
+    "collapseSidebar": "Hide panel",
+    "expandSidebar": "Show panel"
   },
   "explorer": {
     "pageTitle": "Bus Lines & Schedules",

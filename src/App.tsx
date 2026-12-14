@@ -2,6 +2,8 @@ import * as turf from '@turf/turf';
 import {
   ArrowLeftRight,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
   Compass,
@@ -196,6 +198,7 @@ export function App() {
   const [autoFocusLineSearch, setAutoFocusLineSearch] = useState(false);
   const [mobileRideExpanded, setMobileRideExpanded] = useState(false);
   const [mobileEditorOverlayOpen, setMobileEditorOverlayOpen] = useState(true);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true,
   );
@@ -304,6 +307,14 @@ export function App() {
       mediaQuery.removeEventListener('change', handleChange);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    const frameId = window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [isDesktop, desktopSidebarOpen]);
 
   const effectiveMapStyle: MapStylePreset =
     !isOnline && mapStyle === 'satellite' ? 'default' : mapStyle;
@@ -1037,6 +1048,7 @@ export function App() {
         autoFocusSearch={!isDesktop && mobileTab === 'lines' && autoFocusLineSearch}
         onAutoFocusHandled={() => setAutoFocusLineSearch(false)}
         showPageHeader={!isDesktop && mobileTab === 'lines'}
+        layoutVariant={isDesktop ? 'desktop' : 'mobile'}
       />
     );
 
@@ -1129,8 +1141,8 @@ export function App() {
       className="relative w-full h-[100dvh] flex bg-[#F2F7FA] dark:bg-[#05101C] text-[#041626] dark:text-[#EFF6FA] overflow-hidden"
     >
       {/* Desktop Fixed Sidebar (>= 768px) */}
-      {isDesktop && (
-        <aside className="hidden md:flex md:w-[390px] lg:w-[410px] md:shrink-0 h-[100dvh] bg-white dark:bg-[#081828] border-e border-[#DCE6EE] dark:border-[#183550] flex-col z-20">
+      {isDesktop && desktopSidebarOpen && (
+        <aside className="hidden md:flex md:w-[400px] lg:w-[432px] md:shrink-0 h-[100dvh] bg-white dark:bg-[#081828] border-e border-[#DCE6EE] dark:border-[#183550] flex-col z-20">
         {/* Sidebar Brand Header + Primary Tabs */}
         <div className="px-4 pt-3.5 border-b border-[#DCE6EE] dark:border-[#183550] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -1286,6 +1298,29 @@ export function App() {
 
       {/* Main Map Area */}
       <main className="relative flex-1 min-w-0 h-[100dvh]">
+        {isDesktop && (
+          <button
+            type="button"
+            onClick={() => setDesktopSidebarOpen((prev) => !prev)}
+            data-testid="desktop-sidebar-toggle"
+            aria-label={desktopSidebarOpen ? t.nav.collapseSidebar : t.nav.expandSidebar}
+            title={desktopSidebarOpen ? t.nav.collapseSidebar : t.nav.expandSidebar}
+            className="hidden md:flex items-center justify-center absolute top-1/2 -translate-y-1/2 start-0 z-20 h-12 w-5 rounded-e-lg border border-s-0 border-[#DCE6EE] dark:border-[#183550] bg-white/95 dark:bg-[#081828]/95 hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] text-[#526D82] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA] shadow-sm transition-colors cursor-pointer"
+          >
+            {desktopSidebarOpen ? (
+              lang === 'ar' ? (
+                <ChevronRight className="w-3.5 h-3.5" strokeWidth={2} />
+              ) : (
+                <ChevronLeft className="w-3.5 h-3.5" strokeWidth={2} />
+              )
+            ) : lang === 'ar' ? (
+              <ChevronLeft className="w-3.5 h-3.5" strokeWidth={2} />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5" strokeWidth={2} />
+            )}
+          </button>
+        )}
+
         <TopBar
           lang={lang}
           onChangeLang={handleChangeLang}

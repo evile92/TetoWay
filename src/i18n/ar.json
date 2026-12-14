@@ -21,7 +21,9 @@
     "hideOsm": "إخفاء المحطات",
     "lightTheme": "نهاري",
     "darkTheme": "ليلي",
-    "langBadge": "العربية"
+    "langBadge": "العربية",
+    "collapseSidebar": "إخفاء القائمة",
+    "expandSidebar": "إظهار القائمة"
   },
   "explorer": {
     "pageTitle": "خطوط الحافلات ومواعيدها",

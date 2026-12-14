@@ -49,6 +49,7 @@ interface LineExplorerProps {
   autoFocusSearch?: boolean;
   onAutoFocusHandled?: () => void;
   showPageHeader?: boolean;
+  layoutVariant?: 'desktop' | 'mobile';
 }
 
 interface LineListCardProps {
@@ -56,6 +57,7 @@ interface LineListCardProps {
   lang: Lang;
   now: Date;
   isFavorite: boolean;
+  layoutVariant: 'desktop' | 'mobile';
   onSelectLine: (line: BusLine) => void;
   onViewLineOnMap?: (line: BusLine) => void;
   onToggleFavorite: (lineId: string) => void;
@@ -99,6 +101,7 @@ function LineListCard({
   lang,
   now,
   isFavorite,
+  layoutVariant,
   onSelectLine,
   onViewLineOnMap,
   onToggleFavorite,
@@ -109,9 +112,10 @@ function LineListCard({
   const viaStops = useMemo(() => getViaStopsPreview(line, lang), [line, lang]);
   const categoryLabel =
     line.category === 'urban' ? t.explorer.tabs.urban : t.explorer.tabs.regional;
+  const isDesktopCard = layoutVariant === 'desktop';
 
   return (
-    <article className="rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] p-3 shadow-2xs hover:border-[#0155A6]/40 dark:hover:border-[#34D399]/40 transition-colors">
+    <article className="relative rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] p-3 shadow-2xs hover:border-[#0155A6]/40 dark:hover:border-[#34D399]/40 transition-colors">
       <button
         type="button"
         onClick={() => onSelectLine(line)}
@@ -119,29 +123,53 @@ function LineListCard({
         className="w-full text-start space-y-2 cursor-pointer touch-manipulation"
       >
         {/* Row 1: Badge + Route Title + Fare */}
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <LineBadge number={line.number} color={line.color} size="md" />
-            <div className="min-w-0 flex-1 flex items-center gap-1 text-xs font-semibold text-[#041626] dark:text-[#EFF6FA]">
-              <BidiText
-                label={{ text: resolveHubName(line.origin_key, lang), dir }}
-                className="truncate"
-              />
-              <span className="text-[#85A3BC] dark:text-[#4A657A] shrink-0">⇄</span>
-              <BidiText
-                label={{ text: resolveHubName(line.destination_key, lang), dir }}
-                className="truncate"
-              />
+        {isDesktopCard ? (
+          <div className="flex items-start justify-between gap-2.5 pe-8">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <LineBadge number={line.number} color={line.color} size="md" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] leading-snug">
+                  <BidiText label={{ text: resolveHubName(line.origin_key, lang), dir }} />
+                </div>
+                <div className="text-[11px] font-medium text-[#4A657A] dark:text-[#85A3BC] mt-0.5 flex items-center gap-1 leading-snug">
+                  <span className="shrink-0">{lang === 'ar' ? '←' : '→'}</span>
+                  <BidiText label={{ text: resolveHubName(line.destination_key, lang), dir }} />
+                </div>
+              </div>
+            </div>
+
+            <div className="shrink-0 pt-0.5 text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums flex items-center gap-1 whitespace-nowrap">
+              <span dir="ltr">{formatMad(line.price_mad)}</span>
+              <span className="text-[11px] font-medium text-[#526D82] dark:text-[#85A3BC]">
+                {t.explorer.currency}
+              </span>
             </div>
           </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <LineBadge number={line.number} color={line.color} size="md" />
+              <div className="min-w-0 flex-1 flex items-center gap-1 text-xs font-semibold text-[#041626] dark:text-[#EFF6FA]">
+                <BidiText
+                  label={{ text: resolveHubName(line.origin_key, lang), dir }}
+                  className="truncate"
+                />
+                <span className="text-[#85A3BC] dark:text-[#4A657A] shrink-0">⇄</span>
+                <BidiText
+                  label={{ text: resolveHubName(line.destination_key, lang), dir }}
+                  className="truncate"
+                />
+              </div>
+            </div>
 
-          <div className="shrink-0 text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums flex items-center gap-1 whitespace-nowrap">
-            <span dir="ltr">{formatMad(line.price_mad)}</span>
-            <span className="text-[11px] font-medium text-[#526D82] dark:text-[#85A3BC]">
-              {t.explorer.currency}
-            </span>
+            <div className="shrink-0 text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums flex items-center gap-1 whitespace-nowrap">
+              <span dir="ltr">{formatMad(line.price_mad)}</span>
+              <span className="text-[11px] font-medium text-[#526D82] dark:text-[#85A3BC]">
+                {t.explorer.currency}
+              </span>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Row 2: Real-Time Schedule Status Pill + Category & Stops Badge */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -223,30 +251,8 @@ function LineListCard({
         )}
       </button>
 
-      {/* Row 4: Action Bar */}
-      <div className="pt-2 mt-2 border-t border-[#EEF4F8] dark:border-[#132B42] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => (onViewLineOnMap ? onViewLineOnMap(line) : onSelectLine(line))}
-            data-testid={`line-map-view-${line.id}`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] hover:border-[#0155A6]/50 dark:hover:border-[#34D399]/50 text-[11px] font-medium text-[#041626] dark:text-[#EFF6FA] transition-colors cursor-pointer touch-manipulation"
-          >
-            <MapIcon className="w-3 h-3 text-[#0155A6] dark:text-[#38BDF8] shrink-0" strokeWidth={1.75} />
-            <span>{t.explorer.mapViewBtn}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectLine(line)}
-            data-testid={`line-timetable-${line.id}`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] hover:border-[#0155A6]/50 dark:hover:border-[#34D399]/50 text-[11px] font-medium text-[#041626] dark:text-[#EFF6FA] transition-colors cursor-pointer touch-manipulation"
-          >
-            <Clock className="w-3 h-3 text-[#01A069] dark:text-[#34D399] shrink-0" strokeWidth={1.75} />
-            <span>{t.explorer.timetableBtn}</span>
-          </button>
-        </div>
-
+      {/* Row 4: Action Bar (Mobile) / Compact Header Star (Desktop) */}
+      {isDesktopCard ? (
         <button
           type="button"
           onClick={() => onToggleFavorite(line.id)}
@@ -254,7 +260,7 @@ function LineListCard({
           aria-label={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
           title={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
           data-testid={`favorite-toggle-${line.id}`}
-          className={`shrink-0 p-1.5 rounded-md border transition-colors cursor-pointer touch-manipulation ${
+          className={`absolute top-2.5 end-2.5 p-1 rounded-md border transition-colors cursor-pointer ${
             isFavorite
               ? 'bg-amber-50 border-amber-200 text-amber-500 dark:bg-amber-950/50 dark:border-amber-800/70 dark:text-amber-400'
               : 'bg-[#F4F8FB] border-[#DCE6EE] text-[#85A3BC] dark:bg-[#0D2236] dark:border-[#183550] dark:text-[#4A657A] hover:text-[#041626] dark:hover:text-[#EFF6FA]'
@@ -265,7 +271,50 @@ function LineListCard({
             strokeWidth={1.75}
           />
         </button>
-      </div>
+      ) : (
+        <div className="pt-2 mt-2 border-t border-[#EEF4F8] dark:border-[#132B42] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => (onViewLineOnMap ? onViewLineOnMap(line) : onSelectLine(line))}
+              data-testid={`line-map-view-${line.id}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] hover:border-[#0155A6]/50 dark:hover:border-[#34D399]/50 text-[11px] font-medium text-[#041626] dark:text-[#EFF6FA] transition-colors cursor-pointer touch-manipulation"
+            >
+              <MapIcon className="w-3 h-3 text-[#0155A6] dark:text-[#38BDF8] shrink-0" strokeWidth={1.75} />
+              <span>{t.explorer.mapViewBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectLine(line)}
+              data-testid={`line-timetable-${line.id}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] hover:border-[#0155A6]/50 dark:hover:border-[#34D399]/50 text-[11px] font-medium text-[#041626] dark:text-[#EFF6FA] transition-colors cursor-pointer touch-manipulation"
+            >
+              <Clock className="w-3 h-3 text-[#01A069] dark:text-[#34D399] shrink-0" strokeWidth={1.75} />
+              <span>{t.explorer.timetableBtn}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onToggleFavorite(line.id)}
+            aria-pressed={isFavorite}
+            aria-label={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
+            title={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
+            data-testid={`favorite-toggle-${line.id}`}
+            className={`shrink-0 p-1.5 rounded-md border transition-colors cursor-pointer touch-manipulation ${
+              isFavorite
+                ? 'bg-amber-50 border-amber-200 text-amber-500 dark:bg-amber-950/50 dark:border-amber-800/70 dark:text-amber-400'
+                : 'bg-[#F4F8FB] border-[#DCE6EE] text-[#85A3BC] dark:bg-[#0D2236] dark:border-[#183550] dark:text-[#4A657A] hover:text-[#041626] dark:hover:text-[#EFF6FA]'
+            }`}
+          >
+            <Star
+              className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current' : ''}`}
+              strokeWidth={1.75}
+            />
+          </button>
+        </div>
+      )}
     </article>
   );
 }
@@ -286,6 +335,7 @@ export function LineExplorer({
   autoFocusSearch = false,
   onAutoFocusHandled,
   showPageHeader = false,
+  layoutVariant = 'mobile',
 }: LineExplorerProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -785,8 +835,14 @@ export function LineExplorer({
           )}
         </div>
 
-        {/* Scrollable Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* Filter Pills */}
+        <div
+          className={
+            layoutVariant === 'desktop'
+              ? 'flex items-center justify-between gap-1'
+              : 'flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+          }
+        >
           {(
             [
               { key: 'all', label: t.explorer.tabs.all, count: counts.all },
@@ -802,7 +858,11 @@ export function LineExplorer({
                 type="button"
                 onClick={() => setCategory(tab.key)}
                 data-testid={`tab-${tab.key}`}
-                className={`shrink-0 inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 inline-flex items-center rounded-full border font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  layoutVariant === 'desktop'
+                    ? 'gap-1 py-1 px-2 text-[11px]'
+                    : 'gap-1.5 py-1.5 px-3 text-xs'
+                } ${
                   active
                     ? 'bg-[#0155A6] border-[#0155A6] text-white dark:bg-[#01A069] dark:border-[#01A069]'
                     : 'bg-[#F4F8FB] dark:bg-[#0D2236] border-[#DCE6EE] dark:border-[#183550] text-[#526D82] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA]'
@@ -861,6 +921,7 @@ export function LineExplorer({
               lang={lang}
               now={now}
               isFavorite
+              layoutVariant={layoutVariant}
               onSelectLine={onSelectLine}
               onViewLineOnMap={onViewLineOnMap}
               onToggleFavorite={onToggleFavorite}
@@ -889,6 +950,7 @@ export function LineExplorer({
                     lang={lang}
                     now={now}
                     isFavorite
+                    layoutVariant={layoutVariant}
                     onSelectLine={onSelectLine}
                     onViewLineOnMap={onViewLineOnMap}
                     onToggleFavorite={onToggleFavorite}
@@ -909,6 +971,7 @@ export function LineExplorer({
                 lang={lang}
                 now={now}
                 isFavorite={false}
+                layoutVariant={layoutVariant}
                 onSelectLine={onSelectLine}
                 onViewLineOnMap={onViewLineOnMap}
                 onToggleFavorite={onToggleFavorite}
