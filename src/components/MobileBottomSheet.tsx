@@ -5,7 +5,7 @@ import type {
   ReactNode,
   TouchEvent as ReactTouchEvent,
 } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { TRANSLATIONS } from '../i18n';
 import type { AppMode, Lang, SheetSnap } from '../types/transit';
 import { ContactFooter } from './ContactFooter';
@@ -25,10 +25,10 @@ interface MobileBottomSheetProps {
   children: ReactNode;
 }
 
-function getSnapTransform(snap: SheetSnap): string {
-  if (snap === 'expanded') return 'translate3d(0, 0, 0)';
-  if (snap === 'half') return 'translate3d(0, 36dvh, 0)';
-  return 'translate3d(0, calc(84dvh - 76px), 0)';
+function getBaseHeightPx(snap: SheetSnap): number {
+  if (snap === 'collapsed') return 76;
+  if (snap === 'half') return Math.round(window.innerHeight * 0.48);
+  return Math.round(window.innerHeight * 0.84);
 }
 
 function findScrollableAncestor(
@@ -69,30 +69,16 @@ export function MobileBottomSheet({
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const dragStartY = useRef<number | null>(null);
-  const dragBaseYRef = useRef<number>(0);
+  const dragBaseHeightRef = useRef<number>(0);
   const dragPointerId = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
   const suppressNextClickRef = useRef(false);
   const bodyTouchStartY = useRef<number | null>(null);
   const bodyTouchStartX = useRef<number | null>(null);
   const bodyScrollElRef = useRef<HTMLElement | null>(null);
-  const [delayedExpanded, setDelayedExpanded] = useState(snap === 'expanded');
-  const useCompactPadding = snap !== 'expanded' && !delayedExpanded;
 
-  useEffect(() => {
-    const isExpanded = snap === 'expanded';
-    if (isExpanded === delayedExpanded) return;
-    const id = window.setTimeout(
-      () => setDelayedExpanded(isExpanded),
-      isExpanded ? 0 : 210,
-    );
-    return () => window.clearTimeout(id);
-  }, [snap, delayedExpanded]);
-
-  function getMaxCollapsedY(): number {
-    const sheetHeight = sheetRef.current?.offsetHeight ?? Math.round(window.innerHeight * 0.84);
-    return Math.max(0, sheetHeight - 76);
-  }
+  const heightClass =
+    snap === 'collapsed' ? 'h-[76px]' : snap === 'half' ? 'h-[48dvh]' : 'h-[84dvh]';
 
   function releaseCapture(e: ReactPointerEvent<HTMLDivElement>) {
     try {
@@ -105,13 +91,11 @@ export function MobileBottomSheet({
   }
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea')) {
+      return;
+    }
     dragStartY.current = e.clientY;
-    dragBaseYRef.current =
-      snap === 'expanded'
-        ? 0
-        : snap === 'half'
-          ? Math.round(window.innerHeight * 0.36)
-          : getMaxCollapsedY();
+    dragBaseHeightRef.current = sheetRef.current?.offsetHeight ?? getBaseHeightPx(snap);
     dragPointerId.current = e.pointerId;
     isDraggingRef.current = false;
     suppressNextClickRef.current = false;
@@ -136,9 +120,11 @@ export function MobileBottomSheet({
     }
 
     if (sheetRef.current) {
-      const maxY = getMaxCollapsedY();
-      const nextY = Math.min(maxY, Math.max(0, dragBaseYRef.current + deltaY));
-      sheetRef.current.style.transform = `translate3d(0, ${nextY}px, 0)`;
+      const nextHeight = Math.min(
+        Math.round(window.innerHeight * 0.9),
+        Math.max(76, dragBaseHeightRef.current - deltaY),
+      );
+      sheetRef.current.style.height = `${nextHeight}px`;
     }
   }
 
@@ -170,7 +156,7 @@ export function MobileBottomSheet({
 
     if (sheetRef.current) {
       sheetRef.current.style.transition = '';
-      sheetRef.current.style.transform = getSnapTransform(targetSnap);
+      sheetRef.current.style.height = '';
     }
 
     if (targetSnap !== snap) {
@@ -186,7 +172,7 @@ export function MobileBottomSheet({
     suppressNextClickRef.current = false;
     if (sheetRef.current) {
       sheetRef.current.style.transition = '';
-      sheetRef.current.style.transform = getSnapTransform(snap);
+      sheetRef.current.style.height = '';
     }
   }
 
@@ -275,8 +261,7 @@ export function MobileBottomSheet({
       ref={sheetRef}
       dir={dir}
       data-testid="mobile-bottom-sheet"
-      style={{ transform: getSnapTransform(snap) }}
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 h-[84dvh] bg-white dark:bg-[#081828] border-t border-[#DCE6EE] dark:border-[#183550] rounded-t-xl shadow-lg flex flex-col will-change-transform transition-transform duration-200 ease-out"
+      className={`md:hidden fixed bottom-0 inset-x-0 z-30 ${heightClass} bg-white dark:bg-[#081828] border-t border-[#DCE6EE] dark:border-[#183550] rounded-t-xl shadow-lg flex flex-col overflow-hidden transition-[height] duration-200 ease-out`}
     >
       <div
         onPointerDown={handlePointerDown}
@@ -379,26 +364,23 @@ export function MobileBottomSheet({
         </div>
       </div>
 
-      <div
-        aria-hidden={snap === 'collapsed'}
-        className={`flex-1 min-h-0 flex flex-col ${
-          snap === 'collapsed' ? 'pointer-events-none' : 'pointer-events-auto'
-        } ${useCompactPadding ? 'pb-[36dvh]' : ''}`}
-      >
-        <div
-          onTouchStart={handleBodyTouchStart}
-          onTouchEnd={handleBodyTouchEnd}
-          onTouchCancel={handleBodyTouchCancel}
-          className="flex-1 min-h-0 overflow-hidden"
-        >
-          {children}
-        </div>
-        <ContactFooter
-          lang={lang}
-          onOpenReport={onOpenReport}
-          className="pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
-        />
-      </div>
+      {snap !== 'collapsed' && (
+        <>
+          <div
+            onTouchStart={handleBodyTouchStart}
+            onTouchEnd={handleBodyTouchEnd}
+            onTouchCancel={handleBodyTouchCancel}
+            className="flex-1 min-h-0 overflow-hidden"
+          >
+            {children}
+          </div>
+          <ContactFooter
+            lang={lang}
+            onOpenReport={onOpenReport}
+            className="pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+          />
+        </>
+      )}
     </div>
   );
 }

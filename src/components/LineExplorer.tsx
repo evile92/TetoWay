@@ -66,7 +66,7 @@ function LineListRow({
         type="button"
         onClick={() => onSelectLine(line)}
         data-testid={`line-card-${line.id}`}
-        className="flex-1 min-w-0 text-start flex items-center gap-3 ps-3.5 pe-2 py-2.5 cursor-pointer active:bg-[#E6EFF5] dark:active:bg-[#132E47]"
+        className="flex-1 min-w-0 text-start flex items-center gap-3 ps-3.5 pe-2 py-2.5 cursor-pointer touch-manipulation active:bg-[#E6EFF5] dark:active:bg-[#132E47]"
       >
         <LineBadge number={line.number} color={line.color} size="md" />
 
@@ -121,7 +121,7 @@ function LineListRow({
         aria-label={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
         title={isFavorite ? t.explorer.removeFavoriteAria : t.explorer.addFavoriteAria}
         data-testid={`favorite-toggle-${line.id}`}
-        className={`shrink-0 p-2 me-1.5 rounded-md transition-colors cursor-pointer ${
+        className={`shrink-0 p-2 me-1.5 rounded-md transition-colors cursor-pointer touch-manipulation ${
           isFavorite
             ? 'text-amber-500 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40'
             : 'text-[#85A3BC] dark:text-[#4A657A] hover:text-[#041626] dark:hover:text-[#EFF6FA] hover:bg-[#E6EFF5] dark:hover:bg-[#132E47]'
@@ -247,7 +247,7 @@ export function LineExplorer({
               type="button"
               onClick={() => onSelectLine(null)}
               data-testid="back-to-lines"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4A657A] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA] cursor-pointer"
+              className="inline-flex items-center gap-1.5 py-1.5 px-2 -ms-2 rounded-md text-xs font-medium text-[#4A657A] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA] active:bg-[#EEF5F9] dark:active:bg-[#0D2236] transition-colors cursor-pointer touch-manipulation"
             >
               {lang === 'ar' ? (
                 <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -530,7 +530,7 @@ export function LineExplorer({
                   key={`${stop.id}-${direction}`}
                   type="button"
                   onClick={() => onFocusStop(stop)}
-                  className="group relative w-full flex items-center justify-between gap-2 text-start py-2 px-2 rounded-md hover:bg-[#F2F7FA] dark:hover:bg-[#0D2236] transition-colors cursor-pointer"
+                  className="group relative w-full flex items-center justify-between gap-2 text-start py-2 px-2 rounded-md hover:bg-[#F2F7FA] dark:hover:bg-[#0D2236] active:bg-[#E6EFF5] dark:active:bg-[#132E47] transition-colors cursor-pointer touch-manipulation"
                 >
                   <span
                     className={`absolute -start-[17px] rounded-full border-2 transition-transform group-hover:scale-125 ${
