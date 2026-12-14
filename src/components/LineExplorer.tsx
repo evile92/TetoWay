@@ -122,54 +122,28 @@ function LineListCard({
         data-testid={`line-card-${line.id}`}
         className="w-full text-start space-y-2 cursor-pointer touch-manipulation"
       >
-        {/* Row 1: Badge + Route Title + Fare */}
-        {isDesktopCard ? (
-          <div className="flex items-start justify-between gap-2.5 pe-8">
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-              <LineBadge number={line.number} color={line.color} size="md" />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] leading-snug">
-                  <BidiText label={{ text: resolveHubName(line.origin_key, lang), dir }} />
-                </div>
-                <div className="text-[11px] font-medium text-[#4A657A] dark:text-[#85A3BC] mt-0.5 flex items-center gap-1 leading-snug">
-                  <span className="shrink-0">{lang === 'ar' ? '←' : '→'}</span>
-                  <BidiText label={{ text: resolveHubName(line.destination_key, lang), dir }} />
-                </div>
+        {/* Row 1: Badge + Two-Line Route Title + Fare */}
+        <div className={`flex items-start justify-between gap-2.5 ${isDesktopCard ? 'pe-8' : ''}`}>
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <LineBadge number={line.number} color={line.color} size="md" />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] leading-snug">
+                <BidiText label={{ text: resolveHubName(line.origin_key, lang), dir }} />
+              </div>
+              <div className="text-[11px] font-medium text-[#4A657A] dark:text-[#85A3BC] mt-0.5 flex items-center gap-1 leading-snug">
+                <span className="shrink-0">{lang === 'ar' ? '←' : '→'}</span>
+                <BidiText label={{ text: resolveHubName(line.destination_key, lang), dir }} />
               </div>
             </div>
-
-            <div className="shrink-0 pt-0.5 text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums flex items-center gap-1 whitespace-nowrap">
-              <span dir="ltr">{formatMad(line.price_mad)}</span>
-              <span className="text-[11px] font-medium text-[#526D82] dark:text-[#85A3BC]">
-                {t.explorer.currency}
-              </span>
-            </div>
           </div>
-        ) : (
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <LineBadge number={line.number} color={line.color} size="md" />
-              <div className="min-w-0 flex-1 flex items-center gap-1 text-xs font-semibold text-[#041626] dark:text-[#EFF6FA]">
-                <BidiText
-                  label={{ text: resolveHubName(line.origin_key, lang), dir }}
-                  className="truncate"
-                />
-                <span className="text-[#85A3BC] dark:text-[#4A657A] shrink-0">⇄</span>
-                <BidiText
-                  label={{ text: resolveHubName(line.destination_key, lang), dir }}
-                  className="truncate"
-                />
-              </div>
-            </div>
 
-            <div className="shrink-0 text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums flex items-center gap-1 whitespace-nowrap">
-              <span dir="ltr">{formatMad(line.price_mad)}</span>
-              <span className="text-[11px] font-medium text-[#526D82] dark:text-[#85A3BC]">
-                {t.explorer.currency}
-              </span>
-            </div>
+          <div className="shrink-0 pt-0.5 text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums flex items-center gap-1 whitespace-nowrap">
+            <span dir="ltr">{formatMad(line.price_mad)}</span>
+            <span className="text-[11px] font-medium text-[#526D82] dark:text-[#85A3BC]">
+              {t.explorer.currency}
+            </span>
           </div>
-        )}
+        </div>
 
         {/* Row 2: Real-Time Schedule Status Pill + Category & Stops Badge */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -836,13 +810,7 @@ export function LineExplorer({
         </div>
 
         {/* Filter Pills */}
-        <div
-          className={
-            layoutVariant === 'desktop'
-              ? 'flex items-center justify-between gap-1'
-              : 'flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
-          }
-        >
+        <div className="flex items-center justify-between gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(
             [
               { key: 'all', label: t.explorer.tabs.all, count: counts.all },
@@ -858,11 +826,7 @@ export function LineExplorer({
                 type="button"
                 onClick={() => setCategory(tab.key)}
                 data-testid={`tab-${tab.key}`}
-                className={`shrink-0 inline-flex items-center rounded-full border font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  layoutVariant === 'desktop'
-                    ? 'gap-1 py-1 px-2 text-[11px]'
-                    : 'gap-1.5 py-1.5 px-3 text-xs'
-                } ${
+                className={`shrink-0 inline-flex items-center gap-1 py-1 px-2 rounded-full border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#0155A6] border-[#0155A6] text-white dark:bg-[#01A069] dark:border-[#01A069]'
                     : 'bg-[#F4F8FB] dark:bg-[#0D2236] border-[#DCE6EE] dark:border-[#183550] text-[#526D82] dark:text-[#85A3BC] hover:text-[#041626] dark:hover:text-[#EFF6FA]'

@@ -1441,10 +1441,10 @@ export function App() {
               className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 z-30 rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm shadow-lg p-3 space-y-2.5"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   <LineBadge number={selectedLine.number} color={selectedLine.color} size="md" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] flex items-center gap-1 min-w-0">
+                    <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] leading-snug">
                       <BidiText
                         label={{
                           text: resolveHubName(
@@ -1455,11 +1455,10 @@ export function App() {
                           ),
                           dir,
                         }}
-                        className="truncate"
                       />
-                      <span className="text-[#85A3BC] dark:text-[#4A657A] shrink-0">
-                        {lang === 'ar' ? '←' : '→'}
-                      </span>
+                    </div>
+                    <div className="text-[11px] font-medium text-[#4A657A] dark:text-[#85A3BC] mt-0.5 flex items-center gap-1 leading-snug">
+                      <span className="shrink-0">{lang === 'ar' ? '←' : '→'}</span>
                       <BidiText
                         label={{
                           text: resolveHubName(
@@ -1470,7 +1469,6 @@ export function App() {
                           ),
                           dir,
                         }}
-                        className="truncate"
                       />
                     </div>
                     <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[#526D82] dark:text-[#85A3BC] tabular-nums flex-wrap">
