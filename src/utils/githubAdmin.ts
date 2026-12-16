@@ -1,4 +1,4 @@
-import type { BusLine, SiteConfig } from '../types/transit';
+import type { BusLine, LandmarkAliasEntry, SiteConfig } from '../types/transit';
 
 const GITHUB_OWNER = 'evile92';
 const GITHUB_REPO = 'TetoWay';
@@ -45,9 +45,9 @@ function encodeUtf8ToBase64(text: string): string {
   return window.btoa(binary);
 }
 
-function buildGithubHeaders(token: string): HeadersInit {
+function buildGithubHeaders(token: string, accept = 'application/vnd.github+json'): HeadersInit {
   return {
-    Accept: 'application/vnd.github+json',
+    Accept: accept,
     Authorization: `Bearer ${token.trim()}`,
     'X-GitHub-Api-Version': '2022-11-28',
   };
@@ -57,6 +57,37 @@ export interface GithubVerifyResult {
   ok: boolean;
   login?: string;
   error?: 'invalid_token' | 'no_write_access' | 'network_error';
+}
+
+export interface GithubIssueItem {
+  id: number;
+  number: number;
+  title: string;
+  body: string | null;
+  state: 'open' | 'closed';
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+  user: {
+    login: string;
+    avatar_url?: string;
+  } | null;
+  labels: Array<{
+    name: string;
+    color?: string;
+  }>;
+}
+
+export interface GithubCommitItem {
+  sha: string;
+  html_url: string;
+  commit: {
+    message: string;
+    author: {
+      name?: string;
+      date?: string;
+    } | null;
+  };
 }
 
 /**
@@ -105,6 +136,23 @@ export async function verifyGithubAdminToken(token: string): Promise<GithubVerif
   }
 }
 
+/**
+ * Fetch fresh JSON file directly from `main` branch (raw format works even for >1 MB files).
+ */
+export async function fetchGithubJsonFile<T>(token: string, filePath: string): Promise<T> {
+  const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${filePath}?ref=${GITHUB_BRANCH}`;
+  const res = await fetch(apiUrl, {
+    headers: buildGithubHeaders(token, 'application/vnd.github.raw+json'),
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    throw new Error(`GitHub GET ${filePath} failed (${res.status})`);
+  }
+
+  return (await res.json()) as T;
+}
+
 async function putGithubRepoFile(
   token: string,
   filePath: string,
@@ -148,16 +196,17 @@ async function putGithubRepoFile(
 }
 
 /**
- * Commit updated transit lines and/or site announcement config directly to
+ * Commit updated transit lines, site config, and/or landmark aliases directly to
  * `evile92/TetoWay` (`main` branch), triggering an automatic Vercel production deploy.
  */
 export async function publishAdminChangesToGithub(options: {
   token: string;
   lines?: BusLine[];
   siteConfig?: SiteConfig;
+  landmarks?: LandmarkAliasEntry[];
   commitNote?: string;
 }): Promise<void> {
-  const { token, lines, siteConfig, commitNote } = options;
+  const { token, lines, siteConfig, landmarks, commitNote } = options;
   const noteSuffix = commitNote?.trim() ? `: ${commitNote.trim()}` : '';
 
   if (lines) {
@@ -176,7 +225,77 @@ export async function publishAdminChangesToGithub(options: {
       token,
       'public/data/site-config.json',
       configText,
-      `chore(admin): update public announcement banner${noteSuffix}`,
+      `chore(admin): update site configuration${noteSuffix}`,
     );
   }
+
+  if (landmarks) {
+    const landmarksText = `${JSON.stringify(landmarks, null, 2)}\n`;
+    await putGithubRepoFile(
+      token,
+      'src/i18n/landmarkAliases.json',
+      landmarksText,
+      `chore(admin): update landmark aliases${noteSuffix}`,
+    );
+  }
+}
+
+/** Fetch GitHub repository issues (excluding pull requests) for the Reports tab. */
+export async function fetchGithubIssues(
+  token: string,
+  state: 'open' | 'closed' | 'all' = 'open',
+): Promise<GithubIssueItem[]> {
+  const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/issues?state=${state}&per_page=30&sort=updated&direction=desc`;
+  const res = await fetch(url, {
+    headers: buildGithubHeaders(token),
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    throw new Error(`GitHub issues fetch failed (${res.status})`);
+  }
+
+  const items = (await res.json()) as Array<GithubIssueItem & { pull_request?: unknown }>;
+  return items.filter((item) => !item.pull_request);
+}
+
+/** Close or reopen a GitHub issue directly from the Admin Reports tab. */
+export async function updateGithubIssueState(
+  token: string,
+  issueNumber: number,
+  state: 'open' | 'closed',
+): Promise<GithubIssueItem> {
+  const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/issues/${issueNumber}`;
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      ...buildGithubHeaders(token),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ state }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`GitHub issue update failed (${res.status})`);
+  }
+
+  return (await res.json()) as GithubIssueItem;
+}
+
+/** Fetch recent commits on `main` for the Overview audit activity feed. */
+export async function fetchRecentRepoCommits(
+  token: string,
+  limit = 6,
+): Promise<GithubCommitItem[]> {
+  const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/commits?sha=${GITHUB_BRANCH}&per_page=${limit}`;
+  const res = await fetch(url, {
+    headers: buildGithubHeaders(token),
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    throw new Error(`GitHub commits fetch failed (${res.status})`);
+  }
+
+  return (await res.json()) as GithubCommitItem[];
 }

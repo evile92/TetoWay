@@ -4,5 +4,22 @@
     "type": "success",
     "text_en": "",
     "text_ar": ""
+  },
+  "maintenance": {
+    "enabled": false,
+    "message_en": "TetoWay is currently undergoing scheduled maintenance. Please check back shortly.",
+    "message_ar": "منصة تيتوواي تخضع حالياً لصيانة مجدولة، سنعود للعمل خلال لحظات."
+  },
+  "contact": {
+    "email": "abdelwahab.kahoch@gmail.com",
+    "github_url": "https://github.com/evile92",
+    "updated_label_en": "Updated Dec 2026",
+    "updated_label_ar": "آخر مراجعة: ديسمبر 2026"
+  },
+  "features": {
+    "offline_map_enabled": true,
+    "report_issue_enabled": true,
+    "ride_mode_enabled": true,
+    "trip_planner_enabled": true
   }
 }

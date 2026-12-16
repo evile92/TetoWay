@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Route,
   Sun,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -49,14 +50,17 @@ import type {
   MapPickMode,
   MapStylePreset,
   MobileTab,
+  NormalizedSiteConfig,
   OsmStop,
   SiteConfig,
   Theme,
   TripItinerary,
 } from './types/transit';
+import { trackEvent } from './utils/analytics';
 import { buildDeepLinkSearch, findLineByParam, parseDeepLink } from './utils/deepLink';
 import { readStoredAdminToken } from './utils/githubAdmin';
 import { formatStopsRemainingLabel } from './utils/rideTracker';
+import { DEFAULT_SITE_CONFIG, normalizeSiteConfig } from './utils/siteConfig';
 import {
   findNearestServedStop,
   getBboxForCoordinates,
@@ -72,14 +76,6 @@ const LANG_STORAGE_KEY = 'tetoway-lang';
 const FAVORITES_STORAGE_KEY = 'tetoway-favorites';
 const MAP_STYLE_STORAGE_KEY = 'tetoway-map-style';
 const MAP_3D_STORAGE_KEY = 'tetoway-map-3d';
-const DEFAULT_SITE_CONFIG: SiteConfig = {
-  announcement: {
-    enabled: false,
-    type: 'info',
-    text_en: '',
-    text_ar: '',
-  },
-};
 
 function readInitialTheme(): Theme {
   try {
@@ -168,7 +164,7 @@ export function App() {
   const [lines, setLines] = useState<BusLine[]>([]);
   const [osmStops, setOsmStops] = useState<OsmStop[]>([]);
   const [walkGraph, setWalkGraph] = useState<WalkGraph | null>(null);
-  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [siteConfig, setSiteConfig] = useState<NormalizedSiteConfig>(DEFAULT_SITE_CONFIG);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -334,7 +330,9 @@ export function App() {
     const osmJson = osmRes.ok ? ((await osmRes.json()) as OsmStop[]) : [];
     const loadedConfig =
       configRes && configRes.ok
-        ? ((await configRes.json().catch(() => DEFAULT_SITE_CONFIG)) as SiteConfig)
+        ? normalizeSiteConfig(
+            (await configRes.json().catch(() => null)) as Partial<SiteConfig> | null,
+          )
         : DEFAULT_SITE_CONFIG;
     return { linesJson, osmJson, loadedWalkGraph, loadedConfig };
   }, []);
@@ -348,6 +346,7 @@ export function App() {
         const matched = findLineByParam(loadedLines, initialDeepLink.lineParam);
         if (matched) {
           setSelectedLineId(matched.id);
+          trackEvent({ event_type: 'line_view', lang, line_number: matched.number });
           const bounds = getBboxForCoordinates(matched.geometry.coordinates);
           if (bounds) {
             focusSeqRef.current += 1;
@@ -378,8 +377,24 @@ export function App() {
         }
       }
     },
-    [initialDeepLink, initialMode],
+    [initialDeepLink, initialMode, lang],
   );
+
+  const lastTrackedTripRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!loading && !loadError) {
+      trackEvent({ event_type: 'pageview', lang });
+    }
+  }, [loading, loadError, lang]);
+
+  useEffect(() => {
+    if (!originPoint || !destinationPoint) return;
+    const key = `${originPoint.lat.toFixed(4)},${originPoint.lng.toFixed(4)}->${destinationPoint.lat.toFixed(4)},${destinationPoint.lng.toFixed(4)}`;
+    if (lastTrackedTripRef.current === key) return;
+    lastTrackedTripRef.current = key;
+    trackEvent({ event_type: 'trip_plan', lang });
+  }, [originPoint, destinationPoint, lang]);
 
   const handleRetryLoad = useCallback(async () => {
     setLoading(true);
@@ -454,6 +469,7 @@ export function App() {
     (line: BusLine) => {
       setSelectedLineId(line.id);
       setDirection('outbound');
+      trackEvent({ event_type: 'line_view', lang, line_number: line.number });
       if (mode === 'planner') {
         setMode('explorer');
       }
@@ -465,7 +481,7 @@ export function App() {
         setMobileTab('map');
       }
     },
-    [mode, isDesktop, triggerFocus],
+    [mode, isDesktop, triggerFocus, lang],
   );
 
   const handleSelectLine = useCallback(
@@ -476,6 +492,7 @@ export function App() {
       }
       setSelectedLineId(line.id);
       setDirection('outbound');
+      trackEvent({ event_type: 'line_view', lang, line_number: line.number });
       if (mode === 'planner') {
         setMode('explorer');
       }
@@ -487,12 +504,13 @@ export function App() {
         setMobileTab('lines');
       }
     },
-    [mode, isDesktop, mobileTab, triggerFocus],
+    [mode, isDesktop, mobileTab, triggerFocus, lang],
   );
 
   const handleChangeMode = useCallback(
     (nextMode: AppMode) => {
       if (nextMode === 'editor' && !editorEnabled) return;
+      if (nextMode === 'planner' && !siteConfig.features.trip_planner_enabled) return;
       setPickMode('none');
       setMode(nextMode);
       if (nextMode === 'editor') {
@@ -504,7 +522,7 @@ export function App() {
         }
       }
     },
-    [editorEnabled, selectedLineId, lines, triggerFocus],
+    [editorEnabled, selectedLineId, lines, triggerFocus, siteConfig.features.trip_planner_enabled],
   );
 
   const handleSelectMobileTab = useCallback(
@@ -774,6 +792,7 @@ export function App() {
       if (pickMode === 'near_me') {
         setNearMePoint(point);
         setPickMode('none');
+        trackEvent({ event_type: 'near_me', lang });
         if (!isDesktop) {
           setMobileTab('planner');
         }
@@ -859,6 +878,7 @@ export function App() {
       handleUpdateLine,
       handleSetTripPointFromStop,
       triggerFocus,
+      lang,
     ],
   );
 
@@ -882,9 +902,11 @@ export function App() {
 
   const handleStartRideItinerary = useCallback(
     (itinerary: TripItinerary) => {
+      if (!siteConfig.features.ride_mode_enabled) return;
       setPickMode('none');
       ride.startFromItinerary(itinerary);
       const firstLeg = itinerary.legs[0];
+      trackEvent({ event_type: 'ride_start', lang, line_number: firstLeg?.line.number });
       if (firstLeg) {
         const bounds = getBboxForCoordinates(firstLeg.segmentGeometry.coordinates);
         if (bounds) triggerFocus({ bounds });
@@ -894,13 +916,15 @@ export function App() {
         setMobileRideExpanded(false);
       }
     },
-    [ride, isDesktop, triggerFocus],
+    [ride, isDesktop, triggerFocus, lang, siteConfig.features.ride_mode_enabled],
   );
 
   const handleStartRideLine = useCallback(
     (line: BusLine, dirMode: DirectionMode) => {
+      if (!siteConfig.features.ride_mode_enabled) return;
       setPickMode('none');
       ride.startFromLine(line, dirMode);
+      trackEvent({ event_type: 'ride_start', lang, line_number: line.number });
       const bounds = getBboxForCoordinates(line.geometry.coordinates);
       if (bounds) triggerFocus({ bounds });
       if (!isDesktop) {
@@ -908,7 +932,7 @@ export function App() {
         setMobileRideExpanded(false);
       }
     },
-    [ride, isDesktop, triggerFocus],
+    [ride, isDesktop, triggerFocus, lang, siteConfig.features.ride_mode_enabled],
   );
 
   const handleAdvanceRideLeg = useCallback(() => {
@@ -987,13 +1011,13 @@ export function App() {
         onUpdateLine={handleUpdateLine}
         onAddLine={handleAddLine}
         onDeleteLine={handleDeleteLine}
-        onUpdateSiteConfig={setSiteConfig}
+        onUpdateSiteConfig={(nextConfig) => setSiteConfig(normalizeSiteConfig(nextConfig))}
         pickMode={pickMode}
         onSetPickMode={handleSetPickMode}
         onFocusStop={handleFocusStop}
         onExitAdmin={handleExitAdmin}
       />
-    ) : mode === 'planner' ? (
+    ) : mode === 'planner' && siteConfig.features.trip_planner_enabled ? (
       <TripPlanner
         lang={lang}
         lines={lines}
@@ -1004,6 +1028,7 @@ export function App() {
         onSetNearMePoint={(pt) => {
           setNearMePoint(pt);
           if (pt) {
+            trackEvent({ event_type: 'near_me', lang });
             const res = findNearestServedStop(pt, lines, walkGraph);
             if (res) {
               const bounds = getNearMeFocusBounds(res);
@@ -1135,6 +1160,49 @@ export function App() {
     </div>
   );
 
+  if (!loading && siteConfig.maintenance.enabled && !editorUrlActive && mode !== 'editor') {
+    const maintenanceText =
+      lang === 'ar'
+        ? siteConfig.maintenance.message_ar || siteConfig.maintenance.message_en
+        : siteConfig.maintenance.message_en || siteConfig.maintenance.message_ar;
+    return (
+      <div
+        dir={dir}
+        data-testid="maintenance-screen"
+        className="fixed inset-0 flex flex-col items-center justify-center p-6 bg-[#F2F7FA] dark:bg-[#05101C] text-[#041626] dark:text-[#EFF6FA] overflow-y-auto"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] p-6 text-center space-y-4 shadow-sm">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 flex items-center justify-center text-amber-600 dark:text-amber-300">
+            <Wrench className="w-6 h-6" strokeWidth={1.75} />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-bold tracking-tight">{t.app.brand}</h1>
+            <p className="text-xs leading-relaxed text-[#4A657A] dark:text-[#85A3BC]">
+              {maintenanceText}
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => handleChangeLang(lang === 'ar' ? 'en' : 'ar')}
+              className="px-3 py-1.5 rounded-lg border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236] text-xs font-semibold cursor-pointer"
+            >
+              {lang === 'ar' ? 'English' : 'العربية'}
+            </button>
+            {siteConfig.contact.email && (
+              <a
+                href={`mailto:${siteConfig.contact.email}`}
+                className="px-3 py-1.5 rounded-lg bg-[#0155A6] dark:bg-[#01A069] text-white text-xs font-semibold"
+              >
+                {siteConfig.contact.email}
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       dir={dir}
@@ -1176,7 +1244,7 @@ export function App() {
             )}
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {offlineMap.supported && (
+              {offlineMap.supported && siteConfig.features.offline_map_enabled && (
                 <OfflineMapButton
                   lang={lang}
                   isCached={offlineMap.isCached}
@@ -1225,7 +1293,11 @@ export function App() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 -mx-4 px-4 border-t border-[#E6EFF5] dark:border-[#142B42]">
+            <div
+              className={`grid ${
+                siteConfig.features.trip_planner_enabled ? 'grid-cols-2' : 'grid-cols-1'
+              } -mx-4 px-4 border-t border-[#E6EFF5] dark:border-[#142B42]`}
+            >
               <button
                 type="button"
                 onClick={() => handleChangeMode('explorer')}
@@ -1245,24 +1317,26 @@ export function App() {
                 <span>{t.nav.explorer}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => handleChangeMode('planner')}
-                data-testid="nav-planner"
-                className={`inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-                  mode === 'planner'
-                    ? 'border-[#01A069] dark:border-[#38BDF8] text-[#041626] dark:text-[#EFF6FA]'
-                    : 'border-transparent text-[#526D82] hover:text-[#041626] dark:text-[#85A3BC] dark:hover:text-[#EFF6FA]'
-                }`}
-              >
-                <Route
-                  className={`w-3.5 h-3.5 ${
-                    mode === 'planner' ? 'text-[#01A069] dark:text-[#38BDF8]' : ''
+              {siteConfig.features.trip_planner_enabled && (
+                <button
+                  type="button"
+                  onClick={() => handleChangeMode('planner')}
+                  data-testid="nav-planner"
+                  className={`inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                    mode === 'planner'
+                      ? 'border-[#01A069] dark:border-[#38BDF8] text-[#041626] dark:text-[#EFF6FA]'
+                      : 'border-transparent text-[#526D82] hover:text-[#041626] dark:text-[#85A3BC] dark:hover:text-[#EFF6FA]'
                   }`}
-                  strokeWidth={1.75}
-                />
-                <span>{t.nav.planner}</span>
-              </button>
+                >
+                  <Route
+                    className={`w-3.5 h-3.5 ${
+                      mode === 'planner' ? 'text-[#01A069] dark:text-[#38BDF8]' : ''
+                    }`}
+                    strokeWidth={1.75}
+                  />
+                  <span>{t.nav.planner}</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1292,7 +1366,12 @@ export function App() {
           )}
         </div>
 
-        <ContactFooter lang={lang} onOpenReport={() => handleOpenReport()} />
+        <ContactFooter
+          lang={lang}
+          contact={siteConfig.contact}
+          showReport={siteConfig.features.report_issue_enabled}
+          onOpenReport={() => handleOpenReport()}
+        />
         </aside>
       )}
 
@@ -1410,19 +1489,23 @@ export function App() {
                   />
                   <span className="truncate">{t.explorer.mapSearchPlaceholder}</span>
                 </button>
-                <span className="w-px h-5 bg-[#DCE6EE] dark:bg-[#183550] shrink-0" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('planner');
-                    setMobileTab('planner');
-                  }}
-                  data-testid="mobile-map-planner-btn"
-                  className="shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-[#0155A6] dark:text-[#34D399] hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Route className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                  <span>{t.nav.planner}</span>
-                </button>
+                {siteConfig.features.trip_planner_enabled && (
+                  <>
+                    <span className="w-px h-5 bg-[#DCE6EE] dark:bg-[#183550] shrink-0" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('planner');
+                        setMobileTab('planner');
+                      }}
+                      data-testid="mobile-map-planner-btn"
+                      className="shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-[#0155A6] dark:text-[#34D399] hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Route className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>{t.nav.planner}</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -1544,7 +1627,7 @@ export function App() {
                   <span>{t.explorer.timetableBtn}</span>
                 </button>
 
-                {selectedLine.stops.length >= 2 && (
+                {selectedLine.stops.length >= 2 && siteConfig.features.ride_mode_enabled && (
                   <button
                     type="button"
                     onClick={() => handleStartRideLine(selectedLine, direction)}
@@ -1613,15 +1696,17 @@ export function App() {
                   <Route className="w-3.5 h-3.5 text-[#01A069] dark:text-[#38BDF8] shrink-0" strokeWidth={1.75} />
                   <span>{t.nav.planner}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleStartRideItinerary(activeItinerary)}
-                  data-testid="mobile-map-trip-ride"
-                  className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-xs font-semibold cursor-pointer"
-                >
-                  <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                  <span>{t.ride.startTripRideBtn}</span>
-                </button>
+                {siteConfig.features.ride_mode_enabled && (
+                  <button
+                    type="button"
+                    onClick={() => handleStartRideItinerary(activeItinerary)}
+                    data-testid="mobile-map-trip-ride"
+                    className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>{t.ride.startTripRideBtn}</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1755,7 +1840,9 @@ export function App() {
                   onChangeLang={handleChangeLang}
                   theme={theme}
                   onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-                  offlineSupported={offlineMap.supported}
+                  offlineSupported={
+                    offlineMap.supported && siteConfig.features.offline_map_enabled
+                  }
                   isOfflineCached={offlineMap.isCached}
                   onOpenOfflineModal={offlineMap.openModal}
                   showOsmStops={showOsmStops}
@@ -1769,6 +1856,8 @@ export function App() {
                     handleChangeMode('editor');
                     setMobileTab('lines');
                   }}
+                  showReportButton={siteConfig.features.report_issue_enabled}
+                  contact={siteConfig.contact}
                   onOpenReport={() => handleOpenReport()}
                 />
               ) : (
@@ -1836,6 +1925,7 @@ export function App() {
           <MobileBottomNav
             lang={lang}
             activeTab={mobileTab}
+            showPlanner={siteConfig.features.trip_planner_enabled}
             onSelectTab={handleSelectMobileTab}
           />
         )}
@@ -1866,6 +1956,7 @@ export function App() {
         open={reportModalOpen}
         lang={lang}
         line={reportTargetLine}
+        reportEmail={siteConfig.contact.email}
         onClose={() => setReportModalOpen(false)}
       />
     </div>

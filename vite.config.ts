@@ -53,6 +53,7 @@ export default defineConfig({
         skipWaiting: true,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [
+          /^\/api\//,
           /^\/robots\.txt$/,
           /^\/sitemap\.xml$/,
           /^\/google[a-z0-9]+\.html$/i,
@@ -92,6 +93,10 @@ export default defineConfig({
                 statuses: [0, 200],
               },
             },
+          },
+          {
+            urlPattern: /\/api\/.*/i,
+            handler: 'NetworkOnly',
           },
           {
             urlPattern: /^https:\/\/router\.project-osrm\.org\/.*/i,

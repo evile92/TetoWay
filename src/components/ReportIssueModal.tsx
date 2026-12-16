@@ -15,15 +15,17 @@ interface ReportIssueModalProps {
   open: boolean;
   lang: Lang;
   line: BusLine | null;
+  reportEmail?: string;
   onClose: () => void;
 }
 
 interface ReportIssueFormProps {
   lang: Lang;
   line: BusLine | null;
+  reportEmail?: string;
 }
 
-function ReportIssueForm({ lang, line }: ReportIssueFormProps) {
+function ReportIssueForm({ lang, line, reportEmail }: ReportIssueFormProps) {
   const t = TRANSLATIONS[lang];
   const dir = getDir(lang);
   const [issueType, setIssueType] = useState<IssueType>('route');
@@ -76,7 +78,8 @@ function ReportIssueForm({ lang, line }: ReportIssueFormProps) {
   ].filter((entry): entry is string => Boolean(entry));
 
   const reportBody = bodyLines.join('\n');
-  const mailtoHref = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(reportBody)}`;
+  const targetEmail = reportEmail?.trim() || REPORT_EMAIL;
+  const mailtoHref = `mailto:${targetEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(reportBody)}`;
   const githubHref = `${GITHUB_ISSUES_URL}?title=${encodeURIComponent(subject)}&body=${encodeURIComponent(reportBody)}`;
 
   async function handleCopyReport() {
@@ -241,7 +244,13 @@ function ReportIssueForm({ lang, line }: ReportIssueFormProps) {
 }
 
 /** Accessible dialog for reporting inaccurate stops, routes, fares, or schedules. */
-export function ReportIssueModal({ open, lang, line, onClose }: ReportIssueModalProps) {
+export function ReportIssueModal({
+  open,
+  lang,
+  line,
+  reportEmail,
+  onClose,
+}: ReportIssueModalProps) {
   const t = TRANSLATIONS[lang];
 
   return (
@@ -259,7 +268,14 @@ export function ReportIssueModal({ open, lang, line, onClose }: ReportIssueModal
       testId="report-issue-modal"
       onClose={onClose}
     >
-      {open && <ReportIssueForm key={line?.id ?? 'general'} lang={lang} line={line} />}
+      {open && (
+        <ReportIssueForm
+          key={line?.id ?? 'general'}
+          lang={lang}
+          line={line}
+          reportEmail={reportEmail}
+        />
+      )}
     </ModalShell>
   );
 }

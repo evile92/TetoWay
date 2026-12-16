@@ -5,18 +5,24 @@ import type { Lang, MobileTab } from '../types/transit';
 interface MobileBottomNavProps {
   lang: Lang;
   activeTab: MobileTab;
+  showPlanner?: boolean;
   onSelectTab: (tab: MobileTab) => void;
 }
 
 /** Fixed 4-tab bottom navigation bar for mobile viewports (< 768px). */
-export function MobileBottomNav({ lang, activeTab, onSelectTab }: MobileBottomNavProps) {
+export function MobileBottomNav({
+  lang,
+  activeTab,
+  showPlanner = true,
+  onSelectTab,
+}: MobileBottomNavProps) {
   const t = TRANSLATIONS[lang];
   const dir = getDir(lang);
 
   const tabs: { id: MobileTab; label: string; Icon: typeof Map }[] = [
     { id: 'map', label: t.nav.map, Icon: Map },
     { id: 'lines', label: t.nav.explorer, Icon: Bus },
-    { id: 'planner', label: t.nav.planner, Icon: Route },
+    ...(showPlanner ? [{ id: 'planner' as const, label: t.nav.planner, Icon: Route }] : []),
     { id: 'more', label: t.nav.more, Icon: Menu },
   ];
 
@@ -27,7 +33,7 @@ export function MobileBottomNav({ lang, activeTab, onSelectTab }: MobileBottomNa
       data-testid="mobile-bottom-nav"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm border-t border-[#DCE6EE] dark:border-[#183550] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-4 h-16">
+      <div className={`grid ${showPlanner ? 'grid-cols-4' : 'grid-cols-3'} h-16`}>
         {tabs.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;
           return (

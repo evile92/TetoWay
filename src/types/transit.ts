@@ -173,6 +173,42 @@ export interface AnnouncementBanner {
   text_ar: string;
 }
 
+export interface MaintenanceConfig {
+  enabled: boolean;
+  message_en: string;
+  message_ar: string;
+}
+
+export interface ContactConfig {
+  email: string;
+  github_url: string;
+  updated_label_en: string;
+  updated_label_ar: string;
+}
+
+export interface FeatureFlagsConfig {
+  offline_map_enabled: boolean;
+  report_issue_enabled: boolean;
+  ride_mode_enabled: boolean;
+  trip_planner_enabled: boolean;
+}
+
+export interface LandmarkAliasEntry {
+  pattern: string;
+  en: string;
+  ar: string;
+}
+
 export interface SiteConfig {
   announcement: AnnouncementBanner;
+  maintenance?: MaintenanceConfig;
+  contact?: ContactConfig;
+  features?: FeatureFlagsConfig;
+}
+
+export interface NormalizedSiteConfig {
+  announcement: AnnouncementBanner;
+  maintenance: MaintenanceConfig;
+  contact: ContactConfig;
+  features: FeatureFlagsConfig;
 }

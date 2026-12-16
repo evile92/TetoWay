@@ -12,7 +12,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { getDir, TRANSLATIONS } from '../i18n';
-import type { Lang, Theme } from '../types/transit';
+import type { ContactConfig, Lang, Theme } from '../types/transit';
 import { ContactFooter } from './ContactFooter';
 
 interface MobileMoreViewProps {
@@ -31,6 +31,8 @@ interface MobileMoreViewProps {
   showEditorButton: boolean;
   editorActive: boolean;
   onOpenEditor: () => void;
+  showReportButton?: boolean;
+  contact?: ContactConfig;
   onOpenReport: () => void;
 }
 
@@ -51,6 +53,8 @@ export function MobileMoreView({
   showEditorButton,
   editorActive,
   onOpenEditor,
+  showReportButton = true,
+  contact,
   onOpenReport,
 }: MobileMoreViewProps) {
   const t = TRANSLATIONS[lang];
@@ -305,37 +309,44 @@ export function MobileMoreView({
         </section>
 
         {/* Feedback & Info */}
-        <section className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-[#526D82] dark:text-[#85A3BC]">
-            {t.more.support}
-          </h2>
-          <div className="rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] overflow-hidden">
-            <button
-              type="button"
-              onClick={onOpenReport}
-              data-testid="more-report-btn"
-              className="w-full p-3 flex items-center justify-between gap-3 text-start hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <Flag className="w-4 h-4" strokeWidth={1.75} />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] truncate">
-                    {t.report.modalTitle}
+        {showReportButton && (
+          <section className="space-y-1.5">
+            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-[#526D82] dark:text-[#85A3BC]">
+              {t.more.support}
+            </h2>
+            <div className="rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] overflow-hidden">
+              <button
+                type="button"
+                onClick={onOpenReport}
+                data-testid="more-report-btn"
+                className="w-full p-3 flex items-center justify-between gap-3 text-start hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                    <Flag className="w-4 h-4" strokeWidth={1.75} />
                   </div>
-                  <div className="text-[11px] text-[#526D82] dark:text-[#85A3BC] truncate">
-                    {t.report.modalSubtitle}
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] truncate">
+                      {t.report.modalTitle}
+                    </div>
+                    <div className="text-[11px] text-[#526D82] dark:text-[#85A3BC] truncate">
+                      {t.report.modalSubtitle}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <ChevronEnd className="w-4 h-4 text-[#85A3BC] shrink-0" strokeWidth={1.75} />
-            </button>
-          </div>
-        </section>
+                <ChevronEnd className="w-4 h-4 text-[#85A3BC] shrink-0" strokeWidth={1.75} />
+              </button>
+            </div>
+          </section>
+        )}
       </div>
 
-      <ContactFooter lang={lang} onOpenReport={onOpenReport} />
+      <ContactFooter
+        lang={lang}
+        contact={contact}
+        showReport={showReportButton}
+        onOpenReport={onOpenReport}
+      />
     </div>
   );
 }
