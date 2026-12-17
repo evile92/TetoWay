@@ -34,6 +34,7 @@ import { TripPlanner } from './components/TripPlanner';
 import { useOfflineMap } from './hooks/useOfflineMap';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useRideMode } from './hooks/useRideMode';
+import { useTetouanWeather } from './hooks/useTetouanWeather';
 import { formatMad, getDir, resolveHubName, TRANSLATIONS } from './i18n';
 import type {
   AppMode,
@@ -185,6 +186,7 @@ export function App() {
   const pwa = usePwaInstall();
   const offlineMap = useOfflineMap();
   const ride = useRideMode(lang);
+  const weather = useTetouanWeather();
 
   const canDismissWithBack =
     reportModalOpen ||
@@ -1211,6 +1213,7 @@ export function App() {
           showInstallButton={!pwa.isStandalone}
           onInstallApp={pwa.handleInstallClick}
           rideActive={isRideActive}
+          weather={weather}
         />
 
         <MapStyleControl

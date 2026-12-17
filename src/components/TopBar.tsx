@@ -7,9 +7,11 @@ import {
   RotateCcw,
   Sun,
 } from 'lucide-react';
+import type { TetouanWeather } from '../hooks/useTetouanWeather';
 import { resolveHubName, TRANSLATIONS } from '../i18n';
 import type { AppMode, BusLine, Lang, MapPickMode, Theme } from '../types/transit';
 import { BidiText, LineBadge } from './BidiText';
+import { WeatherBadge } from './WeatherBadge';
 
 interface TopBarProps {
   lang: Lang;
@@ -28,6 +30,7 @@ interface TopBarProps {
   showInstallButton: boolean;
   onInstallApp: () => void;
   rideActive?: boolean;
+  weather?: TetouanWeather | null;
 }
 
 export function TopBar({
@@ -47,6 +50,7 @@ export function TopBar({
   showInstallButton,
   onInstallApp,
   rideActive = false,
+  weather = null,
 }: TopBarProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -179,6 +183,9 @@ export function TopBar({
             <span className="hidden 2xl:inline whitespace-nowrap">{t.pwa.installButton}</span>
           </button>
         )}
+
+        {/* Tetouan Live Weather Badge */}
+        {weather && <WeatherBadge weather={weather} lang={lang} />}
 
         {/* Day / Night Theme Toggle */}
         <button
