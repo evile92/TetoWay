@@ -206,6 +206,10 @@ interface AdminCopy {
     stopLng: string;
     saveModalBtn: string;
     numberRequiredErr: string;
+    mapEditorTitle: string;
+    cancelAddStopBtn: string;
+    closeMapEditorBtn: string;
+    stopInsertedMsg: string;
   };
   announcements: {
     title: string;
@@ -404,6 +408,10 @@ export const ADMIN_LABELS: Record<Lang, AdminCopy> = {
       stopLng: 'خط الطول (Lng)',
       saveModalBtn: 'حفظ التعديلات محلياً',
       numberRequiredErr: 'يرجى إدخال رقم الخط.',
+      mapEditorTitle: 'محرر المسار على الخريطة',
+      cancelAddStopBtn: 'إلغاء النقر',
+      closeMapEditorBtn: 'إغلاق',
+      stopInsertedMsg: 'تمت إضافة المحطة. اسحب الدبابيس أو أعد محاذاة المسار ثم انشر التعديلات.',
     },
     announcements: {
       title: 'الإعلانات ووضع الصيانة',
@@ -600,6 +608,10 @@ export const ADMIN_LABELS: Record<Lang, AdminCopy> = {
       stopLng: 'Longitude',
       saveModalBtn: 'Apply Changes',
       numberRequiredErr: 'Line number is required.',
+      mapEditorTitle: 'Interactive Map Editor',
+      cancelAddStopBtn: 'Cancel click',
+      closeMapEditorBtn: 'Close',
+      stopInsertedMsg: 'Stop added. Drag pins or re-snap streets, then publish changes.',
     },
     announcements: {
       title: 'Banners & Maintenance Mode',

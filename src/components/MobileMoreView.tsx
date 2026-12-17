@@ -8,7 +8,6 @@ import {
   Globe,
   Layers,
   Moon,
-  PencilRuler,
   Sun,
 } from 'lucide-react';
 import { getDir, TRANSLATIONS } from '../i18n';
@@ -28,9 +27,6 @@ interface MobileMoreViewProps {
   osmStopCount: number;
   showInstallButton: boolean;
   onInstallApp: () => void;
-  showEditorButton: boolean;
-  editorActive: boolean;
-  onOpenEditor: () => void;
   showReportButton?: boolean;
   contact?: ContactConfig;
   onOpenReport: () => void;
@@ -50,9 +46,6 @@ export function MobileMoreView({
   osmStopCount,
   showInstallButton,
   onInstallApp,
-  showEditorButton,
-  editorActive,
-  onOpenEditor,
   showReportButton = true,
   contact,
   onOpenReport,
@@ -275,30 +268,6 @@ export function MobileMoreView({
                     </div>
                     <div className="text-[11px] text-[#526D82] dark:text-[#85A3BC] truncate">
                       {t.pwa.modalTitle}
-                    </div>
-                  </div>
-                </div>
-                <ChevronEnd className="w-4 h-4 text-[#85A3BC] shrink-0" strokeWidth={1.75} />
-              </button>
-            )}
-
-            {showEditorButton && (
-              <button
-                type="button"
-                onClick={onOpenEditor}
-                data-testid="more-editor-btn"
-                className="w-full p-3 flex items-center justify-between gap-3 text-start hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236] transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                    <PencilRuler className="w-4 h-4" strokeWidth={1.75} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#041626] dark:text-[#EFF6FA] truncate">
-                      {t.nav.editor}
-                    </div>
-                    <div className="text-[11px] text-[#526D82] dark:text-[#85A3BC] truncate">
-                      {editorActive ? t.editor.bannerTitle : t.editor.bannerSubtitle}
                     </div>
                   </div>
                 </div>

@@ -4,7 +4,7 @@ export type Theme = 'light' | 'dark';
 
 export type MapStylePreset = 'default' | 'grayscale' | 'contrast' | 'satellite';
 
-export type AppMode = 'explorer' | 'planner' | 'editor';
+export type AppMode = 'explorer' | 'planner';
 
 export type MobileTab = 'map' | 'lines' | 'planner' | 'more';
 
@@ -18,8 +18,7 @@ export type MapPickMode =
   | 'none'
   | 'near_me'
   | 'trip_origin'
-  | 'trip_destination'
-  | 'editor_add_stop';
+  | 'trip_destination';
 
 export type SheetSnap = 'collapsed' | 'half' | 'expanded';
 

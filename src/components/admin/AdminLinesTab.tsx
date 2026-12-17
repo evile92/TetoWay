@@ -3,7 +3,7 @@ import {
   ArrowUp,
   CloudUpload,
   Download,
-  ExternalLink,
+  Map as MapIcon,
   Pencil,
   Plus,
   RefreshCw,
@@ -13,14 +13,16 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EXPORT_FILENAME, formatMad, resolveHubName, TRANSLATIONS } from '../../i18n';
-import type { BusLine, BusStop, Lang, LineCategory } from '../../types/transit';
+import type { BusLine, BusStop, Lang, LineCategory, Theme } from '../../types/transit';
 import { normalizeSearchText } from '../../utils/stopSearch';
 import { resnapStopsWithOsrm } from '../../utils/transitGeo';
 import { LineBadge } from '../BidiText';
+import { AdminRouteMapEditor } from './AdminRouteMapEditor';
 import { ADMIN_LABELS } from './adminTypes';
 
 interface AdminLinesTabProps {
   lang: Lang;
+  theme: Theme;
   lines: BusLine[];
   dirty: boolean;
   publishing: boolean;
@@ -85,6 +87,7 @@ function createEmptyLine(existing: BusLine[]): BusLine {
 
 export function AdminLinesTab({
   lang,
+  theme,
   lines,
   dirty,
   publishing,
@@ -100,6 +103,7 @@ export function AdminLinesTab({
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | LineCategory>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [mapEditorLineId, setMapEditorLineId] = useState<string | null>(null);
 
   const [editingLine, setEditingLine] = useState<BusLine | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -447,15 +451,14 @@ export function AdminLinesTab({
                                 <Pencil className="w-3 h-3" strokeWidth={1.75} />
                                 <span>{copy.editBtn}</span>
                               </button>
-                              <a
-                                href={`/?editor=1&line=${encodeURIComponent(line.number)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] text-[11px] font-medium text-[#0155A6] dark:text-[#38BDF8] hover:bg-[#EEF5F9] dark:hover:bg-[#0D2236]"
+                              <button
+                                type="button"
+                                onClick={() => setMapEditorLineId(line.id)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] text-[11px] font-medium text-[#0155A6] dark:text-[#38BDF8] hover:bg-[#EEF5F9] dark:hover:bg-[#0D2236] cursor-pointer"
                               >
-                                <ExternalLink className="w-3 h-3" strokeWidth={1.75} />
+                                <MapIcon className="w-3 h-3" strokeWidth={1.75} />
                                 <span className="hidden sm:inline">{copy.mapEditBtn}</span>
-                              </a>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(line.id)}
@@ -824,6 +827,21 @@ export function AdminLinesTab({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Embedded Interactive Map Route Editor */}
+      {mapEditorLineId && (
+        <AdminRouteMapEditor
+          lang={lang}
+          theme={theme}
+          lines={lines}
+          initialLineId={mapEditorLineId}
+          dirty={dirty}
+          publishing={publishing}
+          onUpdateLine={onUpdateLine}
+          onPublishLines={onPublishLines}
+          onClose={() => setMapEditorLineId(null)}
+        />
       )}
     </div>
   );

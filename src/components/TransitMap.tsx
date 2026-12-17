@@ -79,7 +79,6 @@ interface TransitMapProps {
   onSetOriginFromStop: (point: GeoPoint) => void;
   onSetDestinationFromStop: (point: GeoPoint) => void;
   onMapPick: (point: GeoPoint) => void;
-  onEditorDragStop: (stopIndex: number, lng: number, lat: number) => void;
   onDisableRideFollow?: () => void;
 }
 
@@ -458,7 +457,6 @@ export function TransitMap({
   onSetOriginFromStop,
   onSetDestinationFromStop,
   onMapPick,
-  onEditorDragStop,
   onDisableRideFollow,
 }: TransitMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -493,7 +491,6 @@ export function TransitMap({
   const onSetOriginFromStopRef = useRef(onSetOriginFromStop);
   const onSetDestinationFromStopRef = useRef(onSetDestinationFromStop);
   const onMapPickRef = useRef(onMapPick);
-  const onEditorDragStopRef = useRef(onEditorDragStop);
   const onDisableRideFollowRef = useRef(onDisableRideFollow);
 
   useEffect(() => {
@@ -509,7 +506,6 @@ export function TransitMap({
     onSetOriginFromStopRef.current = onSetOriginFromStop;
     onSetDestinationFromStopRef.current = onSetDestinationFromStop;
     onMapPickRef.current = onMapPick;
-    onEditorDragStopRef.current = onEditorDragStop;
     onDisableRideFollowRef.current = onDisableRideFollow;
   }, [
     lang,
@@ -524,7 +520,6 @@ export function TransitMap({
     onSetOriginFromStop,
     onSetDestinationFromStop,
     onMapPick,
-    onEditorDragStop,
     onDisableRideFollow,
   ]);
 
@@ -888,7 +883,7 @@ export function TransitMap({
 
   const rideCurrentStopIndex = rideProgress?.currentStopIndex ?? 0;
 
-  // Render interactive HTML markers for Stops, Trip Points, Ride Mode, or Editor Pins
+  // Render interactive HTML markers for Stops, Trip Points, or Ride Mode
   useEffect(() => {
     const map = mapRef.current;
     if (!map || styleRevision === 0) return;
@@ -902,33 +897,6 @@ export function TransitMap({
     const t = TRANSLATIONS[lang];
     const ringBorderClass =
       theme === 'light' ? 'border-white' : 'border-[#05101C]';
-
-    if (mode === 'editor' && selectedLine) {
-      selectedLine.stops.forEach((stop, index) => {
-        const el = document.createElement('div');
-        el.setAttribute('dir', 'ltr');
-        el.className = `w-6 h-6 rounded-full border-2 ${ringBorderClass} shadow-sm flex items-center justify-center text-[10px] font-bold tabular-nums cursor-grab active:cursor-grabbing text-[#041626]`;
-        el.style.backgroundColor = '#F59E0B';
-        el.textContent = String(index + 1);
-
-        const marker = new Marker({ element: el, draggable: true })
-          .setLngLat([stop.lng, stop.lat])
-          .addTo(map);
-
-        marker.on('dragend', () => {
-          const pos = marker.getLngLat();
-          onEditorDragStopRef.current(
-            index,
-            Number(pos.lng.toFixed(6)),
-            Number(pos.lat.toFixed(6)),
-          );
-        });
-
-        markersRef.current.push(marker);
-        stopMarkersByIdRef.current.set(stop.id, marker);
-      });
-      return;
-    }
 
     const mountStopMarkerWithPopup = (
       el: HTMLElement,

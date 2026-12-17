@@ -278,10 +278,6 @@ export function MobileBottomSheet({
         <div className="flex items-center justify-between gap-2">
           {rideHeader ? (
             <div className="min-w-0 flex-1">{rideHeader}</div>
-          ) : mode === 'editor' ? (
-            <div className="text-xs font-semibold text-amber-700 dark:text-amber-300 px-1">
-              {t.editor.bannerTitle}
-            </div>
           ) : (
             <div className="inline-flex items-center bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] rounded-lg p-0.5">
               <button

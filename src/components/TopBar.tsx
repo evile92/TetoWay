@@ -4,7 +4,6 @@ import {
   Layers,
   Maximize2,
   Moon,
-  PencilRuler,
   RotateCcw,
   Sun,
 } from 'lucide-react';
@@ -18,7 +17,6 @@ interface TopBarProps {
   theme: Theme;
   onToggleTheme: () => void;
   mode: AppMode;
-  onChangeMode: (mode: AppMode) => void;
   showOsmStops: boolean;
   onToggleOsmStops: () => void;
   osmStopCount: number;
@@ -27,7 +25,6 @@ interface TopBarProps {
   onResetMapView: () => void;
   pickMode: MapPickMode;
   onCancelPickMode: () => void;
-  showEditorButton: boolean;
   showInstallButton: boolean;
   onInstallApp: () => void;
   rideActive?: boolean;
@@ -39,7 +36,6 @@ export function TopBar({
   theme,
   onToggleTheme,
   mode,
-  onChangeMode,
   showOsmStops,
   onToggleOsmStops,
   osmStopCount,
@@ -48,7 +44,6 @@ export function TopBar({
   onResetMapView,
   pickMode,
   onCancelPickMode,
-  showEditorButton,
   showInstallButton,
   onInstallApp,
   rideActive = false,
@@ -63,9 +58,7 @@ export function TopBar({
         ? t.planner.pickingPointA
         : pickMode === 'trip_destination'
           ? t.planner.pickingPointB
-          : pickMode === 'editor_add_stop'
-            ? t.editor.addStopActiveHint
-            : null;
+          : null;
 
   return (
     <header
@@ -171,24 +164,6 @@ export function TopBar({
             {osmStopCount}
           </span>
         </button>
-
-        {/* Editor Mode Toggle (Unlocked via ?editor=1) */}
-        {showEditorButton && (
-          <button
-            type="button"
-            onClick={() => onChangeMode(mode === 'editor' ? 'explorer' : 'editor')}
-            aria-pressed={mode === 'editor'}
-            data-testid="toggle-editor-mode"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-              mode === 'editor'
-                ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
-                : 'text-[#041626] dark:text-[#EFF6FA] hover:bg-[#F4F8FB] dark:hover:bg-[#0D2236]'
-            }`}
-          >
-            <PencilRuler className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-            <span className="whitespace-nowrap">{t.nav.editor}</span>
-          </button>
-        )}
 
         {/* Install PWA Button */}
         {showInstallButton && (

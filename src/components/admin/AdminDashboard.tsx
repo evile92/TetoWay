@@ -763,6 +763,7 @@ export function AdminDashboard() {
           ) : section === 'lines' ? (
             <AdminLinesTab
               lang={lang}
+              theme={theme}
               lines={lines}
               dirty={dirtyLines}
               publishing={publishing}

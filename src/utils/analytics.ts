@@ -1,5 +1,4 @@
 import type { Lang } from '../types/transit';
-import { hasEditorAccessParam } from './deepLink';
 
 export type AnalyticsEventType =
   | 'pageview'
@@ -22,7 +21,6 @@ function shouldSkipTracking(): boolean {
   if (typeof window === 'undefined') return true;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   if (window.location.pathname.startsWith('/admin')) return true;
-  if (hasEditorAccessParam(window.location.search)) return true;
   return false;
 }
 

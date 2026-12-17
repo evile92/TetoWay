@@ -2,14 +2,13 @@ import type { AppMode, BusLine, DirectionMode, GeoPoint, Lang } from '../types/t
 
 export interface ParsedDeepLink {
   lang: Lang | null;
-  mode: Exclude<AppMode, 'editor'> | null;
+  mode: AppMode | null;
   lineParam: string | null;
   direction: DirectionMode | null;
   from: GeoPoint | null;
   to: GeoPoint | null;
   near: GeoPoint | null;
   itineraryIndex: number;
-  editorAccess: boolean;
 }
 
 export interface DeepLinkSerializeState {
@@ -21,7 +20,6 @@ export interface DeepLinkSerializeState {
   destinationPoint: GeoPoint | null;
   nearMePoint: GeoPoint | null;
   selectedItineraryIndex: number;
-  editorEnabled?: boolean;
 }
 
 function parseGeoParam(raw: string | null): GeoPoint | null {
@@ -37,19 +35,6 @@ function parseGeoParam(raw: string | null): GeoPoint | null {
 
 function formatGeoParam(pt: GeoPoint): string {
   return `${pt.lat.toFixed(4)},${pt.lng.toFixed(4)}`;
-}
-
-/** Check whether the hidden `?admin=1` or `?editor=1` owner access parameter is set. */
-export function hasEditorAccessParam(search: string): boolean {
-  const params = new URLSearchParams(search);
-  const adminVal = params.get('admin')?.toLowerCase();
-  const editorVal = params.get('editor')?.toLowerCase();
-  return (
-    adminVal === '1' ||
-    adminVal === 'true' ||
-    editorVal === '1' ||
-    editorVal === 'true'
-  );
 }
 
 /** Parse shareable deep-link query parameters safely. */
@@ -75,7 +60,7 @@ export function parseDeepLink(search: string): ParsedDeepLink {
   const itineraryIndex = Number.isFinite(rawTrip) && rawTrip >= 0 && rawTrip < 10 ? rawTrip : 0;
 
   const rawMode = params.get('mode')?.toLowerCase();
-  let mode: Exclude<AppMode, 'editor'> | null = null;
+  let mode: AppMode | null = null;
   if (rawMode === 'planner' || from || to || near) {
     mode = 'planner';
   } else if (rawMode === 'explorer' || lineParam) {
@@ -91,7 +76,6 @@ export function parseDeepLink(search: string): ParsedDeepLink {
     to,
     near,
     itineraryIndex,
-    editorAccess: hasEditorAccessParam(search),
   };
 }
 
@@ -107,13 +91,9 @@ export function findLineByParam(lines: BusLine[], param: string): BusLine | null
 /** Build query string for browser URL sync or public share links. */
 export function buildDeepLinkSearch(
   state: DeepLinkSerializeState,
-  options?: { includeEditor?: boolean; alwaysIncludeLang?: boolean },
+  options?: { alwaysIncludeLang?: boolean },
 ): string {
   const params = new URLSearchParams();
-
-  if (options?.includeEditor && state.editorEnabled) {
-    params.set('editor', '1');
-  }
 
   if (state.mode === 'planner') {
     params.set('mode', 'planner');
@@ -144,10 +124,10 @@ export function buildDeepLinkSearch(
   return encoded ? `?${encoded}` : '';
 }
 
-/** Build a clean, public share URL without exposing `?editor=1`. */
+/** Build a clean, public share URL. */
 export function buildShareUrl(state: DeepLinkSerializeState): string {
   const base = `${window.location.origin}${window.location.pathname}`;
-  const query = buildDeepLinkSearch(state, { includeEditor: false, alwaysIncludeLang: true });
+  const query = buildDeepLinkSearch(state, { alwaysIncludeLang: true });
   return `${base}${query}`;
 }
 

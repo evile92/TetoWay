@@ -1,4 +1,3 @@
-import * as turf from '@turf/turf';
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -7,11 +6,9 @@ import {
   ChevronUp,
   Clock,
   Compass,
-  Map as MapIcon,
   MapPin,
   Megaphone,
   Moon,
-  PencilRuler,
   Radio,
   RotateCcw,
   Route,
@@ -31,7 +28,6 @@ import { OfflineMapButton } from './components/OfflineMapButton';
 import { OfflineMapModal } from './components/OfflineMapModal';
 import { ReportIssueModal } from './components/ReportIssueModal';
 import { RideModePanel } from './components/RideModePanel';
-import { RouteEditor } from './components/RouteEditor';
 import { TopBar } from './components/TopBar';
 import { TransitMap } from './components/TransitMap';
 import { TripPlanner } from './components/TripPlanner';
@@ -58,7 +54,6 @@ import type {
 } from './types/transit';
 import { trackEvent } from './utils/analytics';
 import { buildDeepLinkSearch, findLineByParam, parseDeepLink } from './utils/deepLink';
-import { readStoredAdminToken } from './utils/githubAdmin';
 import { formatStopsRemainingLabel } from './utils/rideTracker';
 import { DEFAULT_SITE_CONFIG, normalizeSiteConfig } from './utils/siteConfig';
 import {
@@ -137,20 +132,7 @@ function readInitialBuildings3d(): boolean {
 
 export function App() {
   const [initialDeepLink] = useState(() => parseDeepLink(window.location.search));
-  const [editorEnabled, setEditorEnabled] = useState(
-    () => initialDeepLink.editorAccess || Boolean(readStoredAdminToken()),
-  );
-  const [editorUrlActive, setEditorUrlActive] = useState(() => initialDeepLink.editorAccess);
-  const [adminUnlocked, setAdminUnlocked] = useState(false);
-  const [hasUnsavedLines, setHasUnsavedLines] = useState(false);
-  const initialMode: AppMode =
-    initialDeepLink.editorAccess &&
-    !initialDeepLink.lineParam &&
-    !initialDeepLink.from &&
-    !initialDeepLink.to &&
-    initialDeepLink.mode !== 'planner'
-      ? 'editor'
-      : (initialDeepLink.mode ?? 'explorer');
+  const initialMode: AppMode = initialDeepLink.mode ?? 'explorer';
 
   const [lang, setLang] = useState<Lang>(() => readInitialLang(initialDeepLink.lang));
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
@@ -193,7 +175,6 @@ export function App() {
   );
   const [autoFocusLineSearch, setAutoFocusLineSearch] = useState(false);
   const [mobileRideExpanded, setMobileRideExpanded] = useState(false);
-  const [mobileEditorOverlayOpen, setMobileEditorOverlayOpen] = useState(true);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true,
@@ -356,16 +337,6 @@ export function App() {
         return;
       }
 
-      if (initialMode === 'editor' && loadedLines[0]) {
-        setSelectedLineId(loadedLines[0].id);
-        const bounds = getBboxForCoordinates(loadedLines[0].geometry.coordinates);
-        if (bounds) {
-          focusSeqRef.current += 1;
-          setFocusTarget({ bounds, seq: focusSeqRef.current });
-        }
-        return;
-      }
-
       if (initialDeepLink.near && !initialDeepLink.from && !initialDeepLink.to) {
         const res = findNearestServedStop(initialDeepLink.near, loadedLines, loadedWalkGraph);
         if (res) {
@@ -440,11 +411,6 @@ export function App() {
     [lines, selectedLineId],
   );
 
-  const editorLine = useMemo(
-    () => selectedLine ?? lines[0] ?? null,
-    [selectedLine, lines],
-  );
-
   const nearMeResult = useMemo(
     () => (nearMePoint ? findNearestServedStop(nearMePoint, lines, walkGraph) : null),
     [nearMePoint, lines, walkGraph],
@@ -509,20 +475,11 @@ export function App() {
 
   const handleChangeMode = useCallback(
     (nextMode: AppMode) => {
-      if (nextMode === 'editor' && !editorEnabled) return;
       if (nextMode === 'planner' && !siteConfig.features.trip_planner_enabled) return;
       setPickMode('none');
       setMode(nextMode);
-      if (nextMode === 'editor') {
-        setMobileEditorOverlayOpen(true);
-        if (!selectedLineId && lines[0]) {
-          setSelectedLineId(lines[0].id);
-          const bounds = getBboxForCoordinates(lines[0].geometry.coordinates);
-          if (bounds) triggerFocus({ bounds });
-        }
-      }
     },
-    [editorEnabled, selectedLineId, lines, triggerFocus, siteConfig.features.trip_planner_enabled],
+    [siteConfig.features.trip_planner_enabled],
   );
 
   const handleSelectMobileTab = useCallback(
@@ -533,8 +490,6 @@ export function App() {
         if (mode !== 'explorer') setMode('explorer');
       } else if (tab === 'planner') {
         if (mode !== 'planner') setMode('planner');
-      } else if (tab === 'map' && mode === 'editor') {
-        setMobileEditorOverlayOpen(false);
       }
     },
     [mode],
@@ -551,20 +506,16 @@ export function App() {
   // Synchronize current map/route selection with browser URL without adding history entries
   useEffect(() => {
     if (loading) return;
-    const nextSearch = buildDeepLinkSearch(
-      {
-        lang,
-        mode,
-        selectedLine,
-        direction,
-        originPoint,
-        destinationPoint,
-        nearMePoint,
-        selectedItineraryIndex,
-        editorEnabled: editorUrlActive || mode === 'editor',
-      },
-      { includeEditor: true },
-    );
+    const nextSearch = buildDeepLinkSearch({
+      lang,
+      mode,
+      selectedLine,
+      direction,
+      originPoint,
+      destinationPoint,
+      nearMePoint,
+      selectedItineraryIndex,
+    });
     const nextUrl = `${window.location.pathname}${nextSearch}`;
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState(window.history.state, '', nextUrl);
@@ -579,7 +530,6 @@ export function App() {
     destinationPoint,
     nearMePoint,
     selectedItineraryIndex,
-    editorUrlActive,
   ]);
 
   useEffect(() => {
@@ -700,75 +650,15 @@ export function App() {
   );
 
   const handleFitSelectedLine = useCallback(() => {
-    const targetLine = mode === 'editor' ? editorLine : selectedLine;
-    if (!targetLine) return;
-    const bounds = getBboxForCoordinates(targetLine.geometry.coordinates);
+    if (!selectedLine) return;
+    const bounds = getBboxForCoordinates(selectedLine.geometry.coordinates);
     if (bounds) triggerFocus({ bounds });
-  }, [mode, editorLine, selectedLine, triggerFocus]);
+  }, [selectedLine, triggerFocus]);
 
   const handleResetMapView = useCallback(() => {
     setSelectedLineId(null);
     triggerFocus({ center: TETOUAN_CENTER, zoom: 12.5 });
   }, [triggerFocus]);
-
-  const handleUpdateLine = useCallback((updated: BusLine) => {
-    setHasUnsavedLines(true);
-    setLines((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
-  }, []);
-
-  const handleAddLine = useCallback(
-    (newLine: BusLine) => {
-      setHasUnsavedLines(true);
-      setLines((prev) => [...prev, newLine]);
-      setSelectedLineId(newLine.id);
-      const bounds = getBboxForCoordinates(newLine.geometry.coordinates);
-      if (bounds) triggerFocus({ bounds });
-    },
-    [triggerFocus],
-  );
-
-  const handleDeleteLine = useCallback(
-    (lineId: string) => {
-      const remaining = lines.filter((l) => l.id !== lineId);
-      const nextLine = remaining[0] ?? null;
-      setHasUnsavedLines(true);
-      setLines(remaining);
-      setSelectedLineId(nextLine ? nextLine.id : null);
-      if (nextLine) {
-        const bounds = getBboxForCoordinates(nextLine.geometry.coordinates);
-        if (bounds) triggerFocus({ bounds });
-      }
-    },
-    [lines, triggerFocus],
-  );
-
-  const handleAdminUnlockChange = useCallback((unlocked: boolean) => {
-    setAdminUnlocked(unlocked);
-    if (unlocked) {
-      setEditorEnabled(true);
-    }
-  }, []);
-
-  const handleExitAdmin = useCallback(() => {
-    setPickMode('none');
-    setMode('explorer');
-    setEditorEnabled(false);
-    setEditorUrlActive(false);
-    if (!isDesktop) {
-      setMobileTab('map');
-    }
-  }, [isDesktop]);
-
-  const handleEditorDragStop = useCallback(
-    (stopIndex: number, lng: number, lat: number) => {
-      if (!adminUnlocked || !editorLine) return;
-      const nextStops = editorLine.stops.map((s, idx) =>
-        idx === stopIndex ? { ...s, lng, lat } : s,
-      );
-      handleUpdateLine({ ...editorLine, stops: nextStops });
-    },
-    [adminUnlocked, editorLine, handleUpdateLine],
-  );
 
   const handleSetTripPointFromStop = useCallback(
     (role: 'origin' | 'destination', point: GeoPoint) => {
@@ -811,71 +701,13 @@ export function App() {
 
       if (pickMode === 'trip_destination') {
         handleSetTripPointFromStop('destination', point);
-        return;
-      }
-
-      if (pickMode === 'editor_add_stop' && adminUnlocked && editorLine) {
-        const newNum = editorLine.stops.length + 1;
-        const newStop: BusStop = {
-          id: `${editorLine.id}_S${newNum}`,
-          order: newNum,
-          hub_key: null,
-          name_en: `${TRANSLATIONS.en.explorer.unnamedStop} ${newNum}`,
-          name_ar: `${TRANSLATIONS.ar.explorer.unnamedStop} ${newNum}`,
-          lat: point.lat,
-          lng: point.lng,
-        };
-
-        let inserted = [...editorLine.stops, newStop];
-        if (editorLine.geometry.coordinates.length >= 2 && editorLine.stops.length >= 2) {
-          const lineFeat = turf.lineString(editorLine.geometry.coordinates);
-          const clickPt = turf.point([point.lng, point.lat]);
-          const distToRoute = turf.pointToLineDistance(clickPt, lineFeat, { units: 'meters' });
-
-          if (distToRoute <= 400) {
-            const clickedLoc =
-              turf.nearestPointOnLine(lineFeat, clickPt, { units: 'kilometers' }).properties
-                ?.location ?? Infinity;
-
-            let insertIndex = editorLine.stops.length;
-            for (let i = 0; i < editorLine.stops.length; i++) {
-              const s = editorLine.stops[i];
-              const sLoc =
-                turf.nearestPointOnLine(lineFeat, turf.point([s.lng, s.lat]), {
-                  units: 'kilometers',
-                }).properties?.location ?? 0;
-              if (clickedLoc < sLoc) {
-                insertIndex = i;
-                break;
-              }
-            }
-            const copy = [...editorLine.stops];
-            copy.splice(insertIndex, 0, newStop);
-            inserted = copy;
-          }
-        }
-
-        const renumbered = inserted.map((s, idx) => ({
-          ...s,
-          order: idx + 1,
-          id: `${editorLine.id}_S${idx + 1}`,
-        }));
-
-        handleUpdateLine({ ...editorLine, stops: renumbered });
-        setPickMode('none');
-        if (!isDesktop) {
-          setMobileEditorOverlayOpen(true);
-        }
       }
     },
     [
       pickMode,
-      adminUnlocked,
       isDesktop,
       lines,
       walkGraph,
-      editorLine,
-      handleUpdateLine,
       handleSetTripPointFromStop,
       triggerFocus,
       lang,
@@ -993,30 +825,6 @@ export function App() {
         onToggleFollowGps={handleToggleRideFollow}
         onTestAlert={ride.testAlert}
       />
-    ) : mode === 'editor' && editorLine ? (
-      <RouteEditor
-        lang={lang}
-        lines={lines}
-        selectedLine={editorLine}
-        siteConfig={siteConfig}
-        isUnlocked={adminUnlocked}
-        onUnlockChange={handleAdminUnlockChange}
-        hasUnsavedLines={hasUnsavedLines}
-        onMarkLinesSaved={() => setHasUnsavedLines(false)}
-        onSelectLine={(line) => {
-          setSelectedLineId(line.id);
-          const bounds = getBboxForCoordinates(line.geometry.coordinates);
-          if (bounds) triggerFocus({ bounds });
-        }}
-        onUpdateLine={handleUpdateLine}
-        onAddLine={handleAddLine}
-        onDeleteLine={handleDeleteLine}
-        onUpdateSiteConfig={(nextConfig) => setSiteConfig(normalizeSiteConfig(nextConfig))}
-        pickMode={pickMode}
-        onSetPickMode={handleSetPickMode}
-        onFocusStop={handleFocusStop}
-        onExitAdmin={handleExitAdmin}
-      />
     ) : mode === 'planner' && siteConfig.features.trip_planner_enabled ? (
       <TripPlanner
         lang={lang}
@@ -1106,7 +914,7 @@ export function App() {
       : siteConfig.announcement.text_en || siteConfig.announcement.text_ar;
 
   const announcementBanner =
-    siteConfig.announcement.enabled && !bannerDismissed && mode !== 'editor' && bannerText.trim() ? (
+    siteConfig.announcement.enabled && !bannerDismissed && bannerText.trim() ? (
       <div
         data-testid="public-announcement-banner"
         className={`px-3.5 py-2 border-b text-[11px] flex items-start justify-between gap-2 shrink-0 ${
@@ -1160,7 +968,7 @@ export function App() {
     </div>
   );
 
-  if (!loading && siteConfig.maintenance.enabled && !editorUrlActive && mode !== 'editor') {
+  if (!loading && siteConfig.maintenance.enabled) {
     const maintenanceText =
       lang === 'ar'
         ? siteConfig.maintenance.message_ar || siteConfig.maintenance.message_en
@@ -1278,20 +1086,6 @@ export function App() {
                 {t.ride.endRide}
               </button>
             </div>
-          ) : mode === 'editor' ? (
-            <div className="flex items-center justify-between gap-2 pb-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                <PencilRuler className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                <span>{t.nav.editor}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleChangeMode('explorer')}
-                className="text-[11px] font-medium text-[#4A657A] hover:text-[#041626] dark:text-[#85A3BC] dark:hover:text-[#EFF6FA] cursor-pointer"
-              >
-                {t.explorer.backToAll}
-              </button>
-            </div>
           ) : (
             <div
               className={`grid ${
@@ -1406,16 +1200,14 @@ export function App() {
           theme={theme}
           onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
           mode={mode}
-          onChangeMode={handleChangeMode}
           showOsmStops={showOsmStops}
           onToggleOsmStops={() => setShowOsmStops((prev) => !prev)}
           osmStopCount={osmStops.length}
-          selectedLine={mode === 'editor' ? editorLine : selectedLine}
+          selectedLine={selectedLine}
           onFitSelectedLine={handleFitSelectedLine}
           onResetMapView={handleResetMapView}
           pickMode={pickMode}
           onCancelPickMode={() => setPickMode('none')}
-          showEditorButton={editorEnabled}
           showInstallButton={!pwa.isStandalone}
           onInstallApp={pwa.handleInstallClick}
           rideActive={isRideActive}
@@ -1436,11 +1228,11 @@ export function App() {
           theme={theme}
           mapStyle={effectiveMapStyle}
           buildings3d={buildings3d}
-          mode={mode === 'editor' && !adminUnlocked ? 'explorer' : mode}
+          mode={mode}
           lines={lines}
           osmStops={osmStops}
           showOsmStops={showOsmStops}
-          selectedLine={mode === 'editor' ? editorLine : selectedLine}
+          selectedLine={selectedLine}
           direction={direction}
           pickMode={pickMode}
           nearMeResult={nearMeResult}
@@ -1456,7 +1248,6 @@ export function App() {
           onSetOriginFromStop={(pt) => handleSetTripPointFromStop('origin', pt)}
           onSetDestinationFromStop={(pt) => handleSetTripPointFromStop('destination', pt)}
           onMapPick={handleMapPick}
-          onEditorDragStop={handleEditorDragStop}
           onDisableRideFollow={() => ride.setFollowGps(false)}
         />
 
@@ -1464,8 +1255,7 @@ export function App() {
         {!isDesktop &&
           mobileTab === 'map' &&
           !isRideActive &&
-          pickMode === 'none' &&
-          mode !== 'editor' && (
+          pickMode === 'none' && (
             <div
               dir={dir}
               data-testid="mobile-map-search-bar"
@@ -1514,7 +1304,6 @@ export function App() {
         {!isDesktop &&
           mobileTab === 'map' &&
           mode !== 'planner' &&
-          mode !== 'editor' &&
           selectedLine &&
           !isRideActive &&
           pickMode === 'none' && (
@@ -1711,40 +1500,6 @@ export function App() {
             </div>
           )}
 
-        {/* Mobile Floating Editor Bar when inspecting map */}
-        {!isDesktop &&
-          mode === 'editor' &&
-          !mobileEditorOverlayOpen &&
-          mobileTab === 'map' &&
-          !isRideActive &&
-          pickMode === 'none' && (
-            <div
-              dir={dir}
-              className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 z-30 rounded-xl border border-amber-300 dark:border-amber-800/70 bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm shadow-lg p-2.5 flex items-center justify-between gap-2"
-            >
-              <div className="flex items-center gap-2 min-w-0 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                <PencilRuler className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                <span className="truncate">{t.editor.bannerTitle}</span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setMobileEditorOverlayOpen(true)}
-                  className="px-2.5 py-1 rounded-md bg-amber-600 text-white text-xs font-semibold cursor-pointer"
-                >
-                  {t.nav.editor}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeMode('explorer')}
-                  className="px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] text-xs font-medium text-[#4A657A] dark:text-[#85A3BC] cursor-pointer"
-                >
-                  {t.explorer.backToAll}
-                </button>
-              </div>
-            </div>
-          )}
-
         {/* Mobile Ride Mode Overlay */}
         {!isDesktop && isRideActive && (
           mobileRideExpanded ? (
@@ -1798,43 +1553,13 @@ export function App() {
         {!isDesktop &&
           pickMode === 'none' &&
           !isRideActive &&
-          (mobileTab !== 'map' || (mode === 'editor' && mobileEditorOverlayOpen)) && (
+          mobileTab !== 'map' && (
             <div
               dir={dir}
               data-testid="mobile-page-overlay"
               className="md:hidden fixed top-0 inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 bg-[#F4F8FB] dark:bg-[#05101C] flex flex-col pt-[env(safe-area-inset-top)]"
             >
-              {mode === 'editor' && mobileEditorOverlayOpen && mobileTab !== 'more' ? (
-                <>
-                  <div className="shrink-0 bg-white dark:bg-[#081828] border-b border-[#DCE6EE] dark:border-[#183550] px-3.5 py-2.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                      <PencilRuler className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                      <span className="truncate">{t.editor.bannerTitle}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMobileEditorOverlayOpen(false);
-                          setMobileTab('map');
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#EEF5F9] dark:bg-[#0D2236] text-xs font-medium text-[#0155A6] dark:text-[#38BDF8] cursor-pointer"
-                      >
-                        <MapIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                        <span>{t.explorer.mapViewBtn}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleChangeMode('explorer')}
-                        className="px-2.5 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] text-xs font-medium text-[#4A657A] dark:text-[#85A3BC] cursor-pointer"
-                      >
-                        {t.explorer.backToAll}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex-1 min-h-0 overflow-hidden">{mobileBodyContent}</div>
-                </>
-              ) : mobileTab === 'more' ? (
+              {mobileTab === 'more' ? (
                 <MobileMoreView
                   lang={lang}
                   onChangeLang={handleChangeLang}
@@ -1850,12 +1575,6 @@ export function App() {
                   osmStopCount={osmStops.length}
                   showInstallButton={!pwa.isStandalone}
                   onInstallApp={pwa.handleInstallClick}
-                  showEditorButton={editorEnabled}
-                  editorActive={mode === 'editor'}
-                  onOpenEditor={() => {
-                    handleChangeMode('editor');
-                    setMobileTab('lines');
-                  }}
                   showReportButton={siteConfig.features.report_issue_enabled}
                   contact={siteConfig.contact}
                   onOpenReport={() => handleOpenReport()}
