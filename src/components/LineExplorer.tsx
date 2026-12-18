@@ -432,18 +432,6 @@ export function LineExplorer({
             </button>
 
             <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
-              {onViewLineOnMap && (
-                <button
-                  type="button"
-                  onClick={() => onViewLineOnMap(selectedLine)}
-                  data-testid="detail-map-view-btn"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#EEF5F9] dark:bg-[#0D2236] text-[11px] font-medium text-[#0155A6] dark:text-[#38BDF8] hover:bg-[#E1EEF6] dark:hover:bg-[#132E47] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                >
-                  <MapIcon className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-                  <span>{t.explorer.mapViewBtn}</span>
-                </button>
-              )}
-
               <ShareButton
                 lang={lang}
                 label={t.explorer.shareLine}
@@ -672,16 +660,37 @@ export function LineExplorer({
             {t.explorer.estimatedDisclaimer}
           </p>
 
-          {orderedStops.length >= 2 && (
-            <button
-              type="button"
-              onClick={() => onStartRideLine(selectedLine, direction)}
-              data-testid="start-ride-line-btn"
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-xs font-semibold transition-colors cursor-pointer"
+          {(onViewLineOnMap || orderedStops.length >= 2) && (
+            <div
+              className={
+                onViewLineOnMap && orderedStops.length >= 2
+                  ? 'grid grid-cols-2 gap-2'
+                  : 'flex'
+              }
             >
-              <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-              <span>{t.ride.startTripRideBtn}</span>
-            </button>
+              {onViewLineOnMap && (
+                <button
+                  type="button"
+                  onClick={() => onViewLineOnMap(selectedLine)}
+                  data-testid="detail-map-view-btn"
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-xs font-semibold transition-colors cursor-pointer touch-manipulation whitespace-nowrap"
+                >
+                  <MapIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">{t.explorer.viewOnMapBtn}</span>
+                </button>
+              )}
+              {orderedStops.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => onStartRideLine(selectedLine, direction)}
+                  data-testid="start-ride-line-btn"
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[#DCE6EE] dark:border-[#183550] bg-[#EEF5F9] dark:bg-[#0D2236] hover:bg-[#E1EEF6] dark:hover:bg-[#132E47] text-[#0155A6] dark:text-[#38BDF8] text-xs font-semibold transition-colors cursor-pointer touch-manipulation whitespace-nowrap"
+                >
+                  <Radio className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">{t.ride.onThisBusBtn}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 

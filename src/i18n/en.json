@@ -39,6 +39,7 @@
     "noFavorites": "No favorite lines yet. Tap the star icon on any line to save it here.",
     "viaPrefix": "Via:",
     "mapViewBtn": "Map view",
+    "viewOnMapBtn": "View on Map",
     "timetableBtn": "Stops & Hours",
     "clearSearch": "Clear search",
     "backToAll": "All lines",
@@ -343,6 +344,7 @@
   "ride": {
     "startRideBtn": "Ride Mode",
     "startTripRideBtn": "Start Ride Mode",
+    "onThisBusBtn": "I'm on this bus",
     "title": "Ride Mode",
     "endRide": "End",
     "finishRide": "Finish ride",

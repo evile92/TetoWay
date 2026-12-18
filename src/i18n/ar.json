@@ -39,6 +39,7 @@
     "noFavorites": "لا توجد خطوط مفضلة بعد. اضغط على أيقونة النجمة في أي خط لحفظه هنا.",
     "viaPrefix": "عبر:",
     "mapViewBtn": "عرض على الخريطة",
+    "viewOnMapBtn": "عرض على الخريطة",
     "timetableBtn": "المحطات والمواعيد",
     "clearSearch": "مسح البحث",
     "backToAll": "جميع الخطوط",
@@ -343,6 +344,7 @@
   "ride": {
     "startRideBtn": "مرافقة الرحلة",
     "startTripRideBtn": "ابدأ مرافقة الرحلة",
+    "onThisBusBtn": "أنا في هذه الحافلة",
     "title": "مرافقة الرحلة",
     "endRide": "إنهاء",
     "finishRide": "إنهاء الرحلة",
