@@ -39,6 +39,8 @@ registerOfflinePmtilesProtocol(addProtocol);
 
 const TETOUAN_CENTER: [number, number] = [-5.365, 35.573];
 const INITIAL_ZOOM = 12.5;
+const LINE_CLICK_DELAY_MS = 300;
+const LINE_CLICK_SUPPRESS_MS = 400;
 
 function detectWebGLSupport(): boolean {
   if (typeof document === 'undefined') return true;
@@ -479,6 +481,11 @@ export function TransitMap({
   const [styleRevision, setStyleRevision] = useState(0);
   const [mapUnavailable, setMapUnavailable] = useState(() => !detectWebGLSupport());
 
+  const isNetworkFocused =
+    Boolean(rideLeg) ||
+    Boolean(selectedLine && mode !== 'planner') ||
+    Boolean(activeItinerary && mode === 'planner');
+
   const langRef = useRef(lang);
   const themeRef = useRef(theme);
   const mapStyleRef = useRef(mapStyle);
@@ -487,6 +494,8 @@ export function TransitMap({
   const pickModeRef = useRef(pickMode);
   const rideActiveRef = useRef(Boolean(rideLeg));
   const rideFollowGpsRef = useRef(rideFollowGps);
+  const networkFocusedRef = useRef(isNetworkFocused);
+  const pendingLineClickTimerRef = useRef<number | null>(null);
   const onSelectLineRef = useRef(onSelectLine);
   const onSetOriginFromStopRef = useRef(onSetOriginFromStop);
   const onSetDestinationFromStopRef = useRef(onSetDestinationFromStop);
@@ -502,6 +511,7 @@ export function TransitMap({
     pickModeRef.current = pickMode;
     rideActiveRef.current = Boolean(rideLeg);
     rideFollowGpsRef.current = rideFollowGps;
+    networkFocusedRef.current = isNetworkFocused;
     onSelectLineRef.current = onSelectLine;
     onSetOriginFromStopRef.current = onSetOriginFromStop;
     onSetDestinationFromStopRef.current = onSetDestinationFromStop;
@@ -516,6 +526,7 @@ export function TransitMap({
     pickMode,
     rideLeg,
     rideFollowGps,
+    isNetworkFocused,
     onSelectLine,
     onSetOriginFromStop,
     onSetDestinationFromStop,
@@ -565,20 +576,59 @@ export function TransitMap({
 
     map.on('style.load', handleStyleLoad);
 
+    let suppressLineClickUntil = 0;
+    const clearPendingLineClick = () => {
+      if (pendingLineClickTimerRef.current !== null) {
+        window.clearTimeout(pendingLineClickTimerRef.current);
+        pendingLineClickTimerRef.current = null;
+      }
+    };
+    const cancelAndSuppressLineClick = () => {
+      clearPendingLineClick();
+      suppressLineClickUntil = performance.now() + LINE_CLICK_SUPPRESS_MS;
+    };
+
     map.on('click', 'network-lines-hit', (e: MapLayerMouseEvent) => {
-      if (pickModeRef.current !== 'none' || rideActiveRef.current) return;
+      if (
+        pickModeRef.current !== 'none' ||
+        rideActiveRef.current ||
+        networkFocusedRef.current
+      ) {
+        clearPendingLineClick();
+        return;
+      }
+      if (performance.now() < suppressLineClickUntil || e.originalEvent.detail >= 2) {
+        clearPendingLineClick();
+        return;
+      }
       const feature = e.features?.[0];
       const lineId = feature?.properties?.id;
-      if (typeof lineId === 'string') {
+      if (typeof lineId !== 'string') return;
+
+      clearPendingLineClick();
+      pendingLineClickTimerRef.current = window.setTimeout(() => {
+        pendingLineClickTimerRef.current = null;
+        if (
+          pickModeRef.current !== 'none' ||
+          rideActiveRef.current ||
+          networkFocusedRef.current ||
+          performance.now() < suppressLineClickUntil
+        ) {
+          return;
+        }
         const found = linesRef.current.find((l) => l.id === lineId);
         if (found) {
           onSelectLineRef.current(found);
         }
-      }
+      }, LINE_CLICK_DELAY_MS);
     });
 
     map.on('mouseenter', 'network-lines-hit', () => {
-      if (pickModeRef.current === 'none' && !rideActiveRef.current) {
+      if (
+        pickModeRef.current === 'none' &&
+        !rideActiveRef.current &&
+        !networkFocusedRef.current
+      ) {
         map.getCanvas().style.cursor = 'pointer';
       }
     });
@@ -588,6 +638,7 @@ export function TransitMap({
     });
 
     map.on('click', 'osm-stops-layer', (e: MapLayerMouseEvent) => {
+      clearPendingLineClick();
       if (pickModeRef.current !== 'none') return;
       const feature = e.features?.[0];
       if (!feature || feature.geometry.type !== 'Point') return;
@@ -652,7 +703,18 @@ export function TransitMap({
       });
     });
 
+    map.on('dblclick', cancelAndSuppressLineClick);
+    map.on('zoomstart', cancelAndSuppressLineClick);
+    map.on('rotatestart', cancelAndSuppressLineClick);
+    map.on('pitchstart', cancelAndSuppressLineClick);
+    map.on('touchstart', (e) => {
+      if (e.originalEvent.touches.length > 1) {
+        cancelAndSuppressLineClick();
+      }
+    });
+
     map.on('dragstart', () => {
+      cancelAndSuppressLineClick();
       if (rideFollowGpsRef.current) {
         onDisableRideFollowRef.current?.();
       }
@@ -663,6 +725,7 @@ export function TransitMap({
     const stopPopupOpenersMap = stopPopupOpenersRef.current;
 
     return () => {
+      clearPendingLineClick();
       popupRef.current?.remove();
       liveGpsMarkerRef.current?.remove();
       liveGpsMarkerRef.current = null;
@@ -734,21 +797,36 @@ export function TransitMap({
     });
   }, [styleRevision, lines]);
 
-  // Adjust dimming & stroke width without re-uploading 35 GeoJSON geometries
+  // Adjust dimming, stroke width & hit-layer interactivity without re-uploading 35 GeoJSON geometries
   useEffect(() => {
     const map = mapRef.current;
     if (!map || styleRevision === 0 || !map.getLayer('network-lines-layer')) return;
 
-    const isFocused =
-      Boolean(rideLeg) ||
-      Boolean(selectedLine && mode !== 'planner') ||
-      Boolean(activeItinerary && mode === 'planner');
-
     const baseOpacity =
       mapStyle === 'satellite' ? 0.55 : theme === 'light' ? 0.45 : 0.35;
-    map.setPaintProperty('network-lines-layer', 'line-opacity', isFocused ? 0.14 : baseOpacity);
-    map.setPaintProperty('network-lines-layer', 'line-width', isFocused ? 1.5 : 2.25);
-  }, [styleRevision, theme, mapStyle, rideLeg, selectedLine, activeItinerary, mode]);
+    map.setPaintProperty(
+      'network-lines-layer',
+      'line-opacity',
+      isNetworkFocused ? 0.14 : baseOpacity,
+    );
+    map.setPaintProperty('network-lines-layer', 'line-width', isNetworkFocused ? 1.5 : 2.25);
+
+    if (map.getLayer('network-lines-hit')) {
+      map.setLayoutProperty(
+        'network-lines-hit',
+        'visibility',
+        isNetworkFocused ? 'none' : 'visible',
+      );
+    }
+
+    if (isNetworkFocused) {
+      if (pendingLineClickTimerRef.current !== null) {
+        window.clearTimeout(pendingLineClickTimerRef.current);
+        pendingLineClickTimerRef.current = null;
+      }
+      map.getCanvas().style.cursor = pickModeRef.current !== 'none' ? 'crosshair' : '';
+    }
+  }, [styleRevision, theme, mapStyle, isNetworkFocused]);
 
   // Update active route(s)
   useEffect(() => {
