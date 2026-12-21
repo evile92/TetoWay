@@ -85,7 +85,7 @@ const LINES_SPEC = [
     price_mad: 4.0,
     frequency_mins: 12,
     first_departure: '06:00',
-    last_departure: '22:00',
+    last_departure: '21:30',
     corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'boujarrah'],
     // Verified full Avenue des FAR -> Boussafou -> Bennouna Boussafou -> Boujarrah 1/2/3 -> Boujarrah Station corridor
     routeWaypoints: [
@@ -111,7 +111,7 @@ const LINES_SPEC = [
     price_mad: 4.0,
     frequency_mins: 15,
     first_departure: '06:00',
-    last_departure: '22:00',
+    last_departure: '21:30',
     corridor: ['rommana', 'dar_takafa', 'ancienne_gare', 'place_palestine'],
     // Verified Rommana -> Dar Takafa -> Ancienne Gare -> Bab El Okla -> Ziana -> Mohamed Al Kharaz 1-4 -> Mohamed El Yazidi -> I.T.A -> Place Palestine
     routeWaypoints: [
@@ -130,10 +130,10 @@ const LINES_SPEC = [
       [-5.326428, 35.600447],
     ],
   },
-  { id: 'L3', number: '3', category: 'urban', color: '#4F46E5', price_mad: 4.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:45', corridor: ['rommana', 'dar_takafa', 'boujarrah', 'qalaline'] },
-  { id: 'L4', number: '4', category: 'urban', color: '#059669', price_mad: 4.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:45', corridor: ['dar_takafa', 'abderrahmane_dakhel', 'dar_zkik'] },
-  { id: 'L5', number: '5', category: 'urban', color: '#DB2777', price_mad: 4.0, frequency_mins: 15, first_departure: '06:00', last_departure: '22:00', corridor: ['dar_takafa', 'jamaa_mezouak', 'hay_nassim'] },
-  { id: 'L6', number: '6', category: 'urban', color: '#D97706', price_mad: 4.0, frequency_mins: 15, first_departure: '06:00', last_departure: '22:00', corridor: ['dar_takafa', 'omar_mokhtar'] },
+  { id: 'L3', number: '3', category: 'urban', color: '#4F46E5', price_mad: 4.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:30', corridor: ['rommana', 'dar_takafa', 'boujarrah', 'qalaline'] },
+  { id: 'L4', number: '4', category: 'urban', color: '#059669', price_mad: 4.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:30', corridor: ['dar_takafa', 'abderrahmane_dakhel', 'dar_zkik'] },
+  { id: 'L5', number: '5', category: 'urban', color: '#DB2777', price_mad: 4.0, frequency_mins: 15, first_departure: '06:00', last_departure: '21:30', corridor: ['dar_takafa', 'jamaa_mezouak', 'hay_nassim'] },
+  { id: 'L6', number: '6', category: 'urban', color: '#D97706', price_mad: 4.0, frequency_mins: 15, first_departure: '06:00', last_departure: '21:30', corridor: ['dar_takafa', 'omar_mokhtar'] },
   {
     id: 'L7',
     number: '7',
@@ -142,7 +142,7 @@ const LINES_SPEC = [
     price_mad: 4.0,
     frequency_mins: 12,
     first_departure: '06:00',
-    last_departure: '22:15',
+    last_departure: '21:30',
     corridor: ['rommana', 'dar_takafa', 'saniat_rmel', 'place_palestine'],
     // Verified Av. Hassan I (Casa Bloque 36/7) -> Saniat Rmel -> Touabel -> Av. Al Joulane -> Av. Mehdi Ben Barka -> Wilaya -> Aeroport corridor
     routeWaypoints: [
@@ -166,10 +166,10 @@ const LINES_SPEC = [
   },
   { id: 'L8', number: '8', category: 'urban', color: '#E11D48', price_mad: 4.0, frequency_mins: 15, first_departure: '06:15', last_departure: '21:30', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'hajrat_aroussa'] },
   { id: 'L9', number: '9', category: 'urban', color: '#7C3AED', price_mad: 4.0, frequency_mins: 15, first_departure: '06:15', last_departure: '21:30', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'karyane'] },
-  { id: 'L10', number: '10', category: 'urban', color: '#16A34A', price_mad: 4.0, frequency_mins: 15, first_departure: '06:00', last_departure: '22:00', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'mokhtar_soussi'] },
+  { id: 'L10', number: '10', category: 'urban', color: '#16A34A', price_mad: 4.0, frequency_mins: 15, first_departure: '06:00', last_departure: '21:30', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'mokhtar_soussi'] },
   { id: 'L11', number: '11', category: 'urban', color: '#EA580C', price_mad: 4.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:30', corridor: ['dar_takafa', 'jamaa_mezouak', 'ain_samsa'] },
-  { id: 'L12', number: '12', category: 'urban', color: '#0D9488', price_mad: 4.0, frequency_mins: 12, first_departure: '06:00', last_departure: '22:00', corridor: ['ancienne_gare', 'dar_takafa', 'jamaa_mezouak'] },
-  { id: 'L13', number: '13', category: 'urban', color: '#C026D3', price_mad: 4.0, frequency_mins: 25, first_departure: '06:30', last_departure: '21:00', corridor: ['rommana', 'ancienne_gare', 'torreta', 'bouanane'] },
+  { id: 'L12', number: '12', category: 'urban', color: '#0D9488', price_mad: 4.0, frequency_mins: 12, first_departure: '06:00', last_departure: '21:30', corridor: ['ancienne_gare', 'dar_takafa', 'jamaa_mezouak'] },
+  { id: 'L13', number: '13', category: 'urban', color: '#C026D3', price_mad: 4.0, frequency_mins: 25, first_departure: '06:30', last_departure: '21:30', corridor: ['rommana', 'ancienne_gare', 'torreta', 'bouanane'] },
   {
     id: 'L14',
     number: '14',
@@ -178,7 +178,7 @@ const LINES_SPEC = [
     price_mad: 4.0,
     frequency_mins: 15,
     first_departure: '06:00',
-    last_departure: '22:00',
+    last_departure: '21:30',
     corridor: ['dar_takafa', 'abderrahmane_dakhel', 'tamuda_west'],
     // Verified Dar Takafa -> Saf Al Hamam -> Av. Abderrahmane Dakhil -> Bourras -> Tahen -> Zariaa -> Lotissement Wikaya -> Route de Torreta -> Tamuda (West)
     routeWaypoints: [
@@ -199,7 +199,7 @@ const LINES_SPEC = [
     price_mad: 4.0,
     frequency_mins: 12,
     first_departure: '06:00',
-    last_departure: '22:15',
+    last_departure: '21:30',
     corridor: ['quartier_universitaire', 'ancienne_gare', 'torreta'],
     // Verified Cite Universitaire Martil (Riad Sofia) -> Islamic Cemetery -> Hay Mixta / Hopital de Jour -> Rond-point Aya -> Facultes -> Zone Industrielle -> Rond-point Chairi (9 Avril) -> Saniat Rmel -> Ancienne Gare -> Torreta
     routeWaypoints: [
@@ -230,7 +230,7 @@ const LINES_SPEC = [
       },
     ],
   },
-  { id: 'L16', number: '16', category: 'urban', color: '#65A30D', price_mad: 4.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:45', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'rn13_malaliyine'] },
+  { id: 'L16', number: '16', category: 'urban', color: '#65A30D', price_mad: 4.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:30', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'rn13_malaliyine'] },
   { id: 'L17', number: '17', category: 'urban', color: '#9333EA', price_mad: 4.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:30', corridor: ['rommana', 'dar_takafa', 'ancienne_gare', 'abdellah_fakhar'] },
   {
     id: 'L18',
@@ -252,11 +252,11 @@ const LINES_SPEC = [
   },
 
   // Regional / Suburban Network (18 Lines - 5.00 to 10.00 MAD)
-  { id: 'L19', number: '19', category: 'regional', color: '#0284C7', price_mad: 6.0, frequency_mins: 35, first_departure: '06:30', last_departure: '21:00', corridor: ['rommana', 'dar_takafa', 'mhannech_sciences', 'amsa'] },
+  { id: 'L19', number: '19', category: 'regional', color: '#0284C7', price_mad: 6.0, frequency_mins: 35, first_departure: '06:30', last_departure: '20:30', corridor: ['rommana', 'dar_takafa', 'mhannech_sciences', 'amsa'] },
   { id: 'L20', number: '20', category: 'regional', color: '#0F766E', price_mad: 6.0, frequency_mins: 30, first_departure: '06:30', last_departure: '20:30', corridor: ['rommana', 'dar_takafa', 'mhannech_sciences', 'azla', 'zaouiat_sidi_kacem'] },
   { id: 'L21', number: '21', category: 'regional', color: '#0369A1', price_mad: 10.0, frequency_mins: 40, first_departure: '06:30', last_departure: '20:30', corridor: ['ancienne_gare', 'mhannech_sciences', 'amsa', 'oued_laou'] },
-  { id: 'L22', number: '22', category: 'regional', color: '#BE185D', price_mad: 5.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:45', corridor: ['khalid_ibn_walid', 'dar_takafa', 'omar_mokhtar', 'sahtriyine'] },
-  { id: 'L23', number: '23', category: 'regional', color: '#CA8A04', price_mad: 6.0, frequency_mins: 30, first_departure: '06:15', last_departure: '21:00', corridor: ['dar_takafa', 'omar_mokhtar', 'sahtriyine', 'ain_lahcen'] },
+  { id: 'L22', number: '22', category: 'regional', color: '#BE185D', price_mad: 5.0, frequency_mins: 20, first_departure: '06:15', last_departure: '20:30', corridor: ['khalid_ibn_walid', 'dar_takafa', 'omar_mokhtar', 'sahtriyine'] },
+  { id: 'L23', number: '23', category: 'regional', color: '#CA8A04', price_mad: 6.0, frequency_mins: 30, first_departure: '06:15', last_departure: '20:30', corridor: ['dar_takafa', 'omar_mokhtar', 'sahtriyine', 'ain_lahcen'] },
   { id: 'L24', number: '24', category: 'regional', color: '#E11D48', price_mad: 7.0, frequency_mins: 40, first_departure: '06:30', last_departure: '20:30', corridor: ['dar_takafa', 'saddina', 'khemis_anjra'] },
   {
     id: 'L25',
@@ -266,7 +266,7 @@ const LINES_SPEC = [
     price_mad: 6.0,
     frequency_mins: 35,
     first_departure: '06:30',
-    last_departure: '21:00',
+    last_departure: '20:30',
     corridor: ['dar_takafa', 'rommana', 'saddina', 'laalaouia'],
     // Verified Dar Takafa -> Av. Moulay Al Hassan Belmehdi -> Rommana -> Marché De Gros -> Taboula -> Koudia -> Résidence Yassmine -> Gorna Abattoirs -> Orangina -> Résidence El Wikaya -> Mosquée El Kabdani -> Lafarge -> Seddina -> Laalaouia (El Alwia)
     routeWaypoints: [
@@ -286,13 +286,13 @@ const LINES_SPEC = [
       [-5.446945, 35.638405],
     ],
   },
-  { id: 'L26', number: '26', category: 'regional', color: '#4D7C0F', price_mad: 5.0, frequency_mins: 20, first_departure: '06:15', last_departure: '21:45', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'malaliyine'] },
-  { id: 'L27', number: '27', category: 'regional', color: '#059669', price_mad: 6.0, frequency_mins: 25, first_departure: '06:15', last_departure: '21:30', corridor: ['ancienne_gare', 'ben_karrich'] },
+  { id: 'L26', number: '26', category: 'regional', color: '#4D7C0F', price_mad: 5.0, frequency_mins: 20, first_departure: '06:15', last_departure: '20:30', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'malaliyine'] },
+  { id: 'L27', number: '27', category: 'regional', color: '#059669', price_mad: 6.0, frequency_mins: 25, first_departure: '06:15', last_departure: '20:30', corridor: ['ancienne_gare', 'ben_karrich'] },
   { id: 'L28', number: '28', category: 'regional', color: '#D97706', price_mad: 7.0, frequency_mins: 40, first_departure: '06:30', last_departure: '20:30', corridor: ['ancienne_gare', 'ben_karrich', 'zinate'] },
-  { id: 'L29', number: '29', category: 'regional', color: '#DB2777', price_mad: 10.0, frequency_mins: 45, first_departure: '06:30', last_departure: '20:00', corridor: ['ancienne_gare', 'ben_karrich', 'zinate', 'arbaa_beni_hassan'] },
+  { id: 'L29', number: '29', category: 'regional', color: '#DB2777', price_mad: 10.0, frequency_mins: 45, first_departure: '06:30', last_departure: '20:30', corridor: ['ancienne_gare', 'ben_karrich', 'zinate', 'arbaa_beni_hassan'] },
   { id: 'L30', number: '30', category: 'regional', color: '#14B8A6', price_mad: 5.0, frequency_mins: 30, first_departure: '06:30', last_departure: '20:30', corridor: ['ancienne_gare', 'torreta', 'beni_salah'] },
   { id: 'L31', number: '31', category: 'regional', color: '#6366F1', price_mad: 5.0, frequency_mins: 35, first_departure: '06:30', last_departure: '20:30', corridor: ['ancienne_gare', 'torreta', 'beni_salah', 'ain_zarka'] },
-  { id: 'L32', number: '32', category: 'regional', color: '#0EA5E9', price_mad: 6.0, frequency_mins: 25, first_departure: '06:15', last_departure: '21:30', corridor: ['hay_bouzaghlal', 'mdiq', 'martil'] },
+  { id: 'L32', number: '32', category: 'regional', color: '#0EA5E9', price_mad: 6.0, frequency_mins: 25, first_departure: '06:15', last_departure: '20:30', corridor: ['hay_bouzaghlal', 'mdiq', 'martil'] },
   {
     id: 'L33',
     number: '33',
@@ -301,7 +301,7 @@ const LINES_SPEC = [
     price_mad: 8.0,
     frequency_mins: 25,
     first_departure: '06:15',
-    last_departure: '21:30',
+    last_departure: '20:30',
     corridor: ['fnideq', 'mdiq', 'martil_facultes'],
     // Verified Fnideq -> Mdiq -> Rond-point Hacienda -> Islamic Cemetery -> Hay Mixta / Hopital de Jour -> Rond-point Aya -> Martil Faculties
     routeWaypoints: [
@@ -334,7 +334,7 @@ const LINES_SPEC = [
       },
     ],
   },
-  { id: 'L34', number: '34', category: 'regional', color: '#0891B2', price_mad: 6.0, frequency_mins: 15, first_departure: '06:00', last_departure: '22:30', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'rn13_malaliyine', 'mdiq'] },
+  { id: 'L34', number: '34', category: 'regional', color: '#0891B2', price_mad: 6.0, frequency_mins: 15, first_departure: '06:00', last_departure: '20:30', corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'rn13_malaliyine', 'mdiq'] },
   {
     id: 'L35',
     number: '35',
@@ -343,7 +343,7 @@ const LINES_SPEC = [
     price_mad: 10.0,
     frequency_mins: 15,
     first_departure: '06:00',
-    last_departure: '22:30',
+    last_departure: '20:30',
     corridor: ['rommana', 'dar_takafa', 'avenue_des_far', 'rn13_malaliyine', 'mdiq', 'fnideq'],
     // Verified Tetouan -> RN13 Malaliyine -> M'diq -> Coastal N13 (Holiday -> Kabila -> Marina Smir -> Restinga -> Al Mina -> Rifiyenne) -> Fnideq
     routeWaypoints: [
@@ -369,7 +369,7 @@ const LINES_SPEC = [
     price_mad: 5.0,
     frequency_mins: 10,
     first_departure: '06:00',
-    last_departure: '22:30',
+    last_departure: '20:30',
     corridor: ['rommana', 'dar_takafa', 'saniat_rmel', 'tamouda', 'martil'],
     // Verified Rommana -> Dar Takafa -> Av. Hassan I (Casa Bloque 36/7) -> Saniat Rmel -> N16 Tamouda -> Martil
     routeWaypoints: [
