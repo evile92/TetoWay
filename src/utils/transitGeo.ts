@@ -271,6 +271,7 @@ export function findNearestServedStop(
   userPoint: GeoPoint,
   lines: BusLine[],
   walkGraph?: WalkGraph | null,
+  preferFlat = false,
 ): NearMeResult | null {
   const ranked: { stop: BusStop; dist: number }[] = [];
 
@@ -294,11 +295,11 @@ export function findNearestServedStop(
     userPoint,
     { lng: closestStop.lng, lat: closestStop.lat },
     walkGraph,
-    2800,
+    { maxRouteMeters: 2800, preferFlat },
   );
 
   // When the offline street graph is loaded, evaluate up to 10 distinct nearby candidates
-  // so river/bridge/alley detours pick the genuinely closest walkable bus stop.
+  // so river/bridge/alley detours (and stairs/hills when preferFlat) pick the genuinely best walkable stop.
   if (walkGraph) {
     const evalLimitMeters = Math.min(1800, Math.max(ranked[0].dist * 2.2, 650));
     const distinctCandidates: BusStop[] = [closestStop];
@@ -321,12 +322,17 @@ export function findNearestServedStop(
         userPoint,
         { lng: item.stop.lng, lat: item.stop.lat },
         walkGraph,
-        2800,
+        { maxRouteMeters: 2800, preferFlat },
       );
       evaluated.push({ stop: item.stop, walk });
     }
 
-    evaluated.sort((a, b) => a.walk.distanceMeters - b.walk.distanceMeters);
+    const scoreWalk = (w: WalkRouteResult) =>
+      w.distanceMeters +
+      (preferFlat
+        ? w.elevationGainMeters * 8 + (w.hasStairs ? w.stairsMeters * 3.5 + 80 : 0)
+        : 0);
+    evaluated.sort((a, b) => scoreWalk(a.walk) - scoreWalk(b.walk));
     closestStop = evaluated[0].stop;
     closestWalk = evaluated[0].walk;
   }
@@ -373,12 +379,15 @@ export function findNearestServedStop(
       userPoint,
       { lng: candidate.stop.lng, lat: candidate.stop.lat },
       walkGraph,
-      2500,
+      { maxRouteMeters: 2500, preferFlat },
     );
     alternativeStops.push({
       stop: candidate.stop,
       distanceMeters: altWalk.distanceMeters,
-      walkingMinutes: metersToWalkMinutes(altWalk.distanceMeters),
+      walkingMinutes: altWalk.durationMinutes,
+      elevationGainMeters: altWalk.elevationGainMeters,
+      elevationLossMeters: altWalk.elevationLossMeters,
+      hasStairs: altWalk.hasStairs,
       servingLines: altLines,
     });
   }
@@ -387,7 +396,10 @@ export function findNearestServedStop(
     userPoint,
     nearestStop: closestStop,
     distanceMeters,
-    walkingMinutes: metersToWalkMinutes(distanceMeters),
+    walkingMinutes: closestWalk.durationMinutes,
+    elevationGainMeters: closestWalk.elevationGainMeters,
+    elevationLossMeters: closestWalk.elevationLossMeters,
+    hasStairs: closestWalk.hasStairs,
     walkingGeometry: closestWalk.geometry,
     servingLines,
     alternativeStops,
@@ -566,6 +578,7 @@ export function planTripItineraries(
   destinationPoint: GeoPoint,
   lines: BusLine[],
   walkGraph?: WalkGraph | null,
+  preferFlat = false,
 ): TripItinerary[] {
   const directDistance = haversineMeters(
     originPoint.lng,
@@ -670,7 +683,10 @@ export function planTripItineraries(
   const getOriginWalk = (stop: BusStop): WalkRouteResult => {
     const cached = originWalkCache.get(stop.id);
     if (cached) return cached;
-    const res = routeWalkOrFallback(originPoint, { lng: stop.lng, lat: stop.lat }, walkGraph, 3200);
+    const res = routeWalkOrFallback(originPoint, { lng: stop.lng, lat: stop.lat }, walkGraph, {
+      maxRouteMeters: 3200,
+      preferFlat,
+    });
     originWalkCache.set(stop.id, res);
     return res;
   };
@@ -682,7 +698,7 @@ export function planTripItineraries(
       { lng: stop.lng, lat: stop.lat },
       destinationPoint,
       walkGraph,
-      3200,
+      { maxRouteMeters: 3200, preferFlat },
     );
     destWalkCache.set(stop.id, res);
     return res;
@@ -699,7 +715,7 @@ export function planTripItineraries(
       { lng: stop1.lng, lat: stop1.lat },
       { lng: stop2.lng, lat: stop2.lat },
       walkGraph,
-      900,
+      { maxRouteMeters: 900, preferFlat },
     );
     transferWalkCache.set(key, res);
     return res;
@@ -718,13 +734,22 @@ export function planTripItineraries(
     const transferDelta = transferWalk
       ? transferWalk.distanceMeters - (c.transferWalkMeters ?? 0)
       : 0;
+    const terrainPenalty = preferFlat
+      ? (originWalk.elevationGainMeters +
+          destWalk.elevationGainMeters +
+          (transferWalk?.elevationGainMeters ?? 0)) *
+          8 +
+        (originWalk.hasStairs ? originWalk.stairsMeters * 3.5 + 80 : 0) +
+        (destWalk.hasStairs ? destWalk.stairsMeters * 3.5 + 80 : 0) +
+        (transferWalk?.hasStairs ? transferWalk.stairsMeters * 3.5 + 80 : 0)
+      : 0;
 
     return {
       spec: c,
       originWalk,
       destWalk,
       transferWalk,
-      refinedScore: c.score + origDelta + destDelta + transferDelta * 1.5,
+      refinedScore: c.score + origDelta + destDelta + transferDelta * 1.5 + terrainPenalty,
     };
   });
 
@@ -735,9 +760,9 @@ export function planTripItineraries(
 
   return winners.map(({ spec: c, originWalk, destWalk, transferWalk, refinedScore }) => {
     const walkToBoardMeters = originWalk.distanceMeters;
-    const walkToBoardMinutes = metersToWalkMinutes(walkToBoardMeters);
+    const walkToBoardMinutes = originWalk.durationMinutes;
     const walkFromAlightMeters = destWalk.distanceMeters;
-    const walkFromAlightMinutes = metersToWalkMinutes(walkFromAlightMeters);
+    const walkFromAlightMinutes = destWalk.durationMinutes;
 
     if (c.type === 'direct') {
       const leg = buildLeg(
@@ -754,9 +779,15 @@ export function planTripItineraries(
         destinationPoint,
         walkToBoardMeters,
         walkToBoardMinutes,
+        walkToBoardGainMeters: originWalk.elevationGainMeters,
+        walkToBoardLossMeters: originWalk.elevationLossMeters,
+        walkToBoardHasStairs: originWalk.hasStairs,
         walkToBoardGeometry: originWalk.geometry,
         walkFromAlightMeters,
         walkFromAlightMinutes,
+        walkFromAlightGainMeters: destWalk.elevationGainMeters,
+        walkFromAlightLossMeters: destWalk.elevationLossMeters,
+        walkFromAlightHasStairs: destWalk.hasStairs,
         walkFromAlightGeometry: destWalk.geometry,
         legs: [leg],
         totalFareMad: c.orig.line.price_mad,
@@ -786,7 +817,9 @@ export function planTripItineraries(
       ? transferWalk.distanceMeters
       : (c.transferWalkMeters ?? 0);
     const transferWalkMinutes =
-      actualTransferWalkMeters > 30 ? metersToWalkMinutes(actualTransferWalkMeters) : 0;
+      actualTransferWalkMeters > 30
+        ? (transferWalk?.durationMinutes ?? metersToWalkMinutes(actualTransferWalkMeters))
+        : 0;
     const transferWaitMinutes = Math.min(
       12,
       Math.max(4, Math.round(c.dest.line.frequency_mins / 2)),
@@ -798,9 +831,15 @@ export function planTripItineraries(
       destinationPoint,
       walkToBoardMeters,
       walkToBoardMinutes,
+      walkToBoardGainMeters: originWalk.elevationGainMeters,
+      walkToBoardLossMeters: originWalk.elevationLossMeters,
+      walkToBoardHasStairs: originWalk.hasStairs,
       walkToBoardGeometry: originWalk.geometry,
       walkFromAlightMeters,
       walkFromAlightMinutes,
+      walkFromAlightGainMeters: destWalk.elevationGainMeters,
+      walkFromAlightLossMeters: destWalk.elevationLossMeters,
+      walkFromAlightHasStairs: destWalk.hasStairs,
       walkFromAlightGeometry: destWalk.geometry,
       legs: [leg1, leg2],
       transferHubKey: c.transferHubKey,

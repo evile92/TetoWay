@@ -247,6 +247,8 @@ interface AdminCopy {
     featRideModeDesc: string;
     featTripPlanner: string;
     featTripPlannerDesc: string;
+    featLiveRadar: string;
+    featLiveRadarDesc: string;
     resetDefaultsBtn: string;
     publishBtn: string;
   };
@@ -449,6 +451,8 @@ export const ADMIN_LABELS: Record<Lang, AdminCopy> = {
       featRideModeDesc: 'تنبيهات الوصول الصوتية وتتبع GPS أثناء الركوب',
       featTripPlanner: 'مخطط الرحلات الذكي',
       featTripPlannerDesc: 'إظهار تبويب البحث عن المسار بين نقطتين',
+      featLiveRadar: 'رادار الحافلات المجتمعي',
+      featLiveRadarDesc: 'إتاحة مشاركة موقع الحافلة وتبليغات الركاب الحية',
       resetDefaultsBtn: 'استعادة القيم الافتراضية',
       publishBtn: 'نشر الإعدادات',
     },
@@ -649,6 +653,8 @@ export const ADMIN_LABELS: Record<Lang, AdminCopy> = {
       featRideModeDesc: 'Enable live stop arrival tracking and audio alerts',
       featTripPlanner: 'Smart Trip Planner',
       featTripPlannerDesc: 'Show A-to-B itinerary routing tab',
+      featLiveRadar: 'Community Live Bus Radar',
+      featLiveRadarDesc: 'Allow anonymous rider location sharing and live stop check-ins',
       resetDefaultsBtn: 'Restore Defaults',
       publishBtn: 'Publish Site Config',
     },

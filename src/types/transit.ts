@@ -69,6 +69,9 @@ export interface NearbyStopAlternative {
   stop: BusStop;
   distanceMeters: number;
   walkingMinutes: number;
+  elevationGainMeters?: number;
+  elevationLossMeters?: number;
+  hasStairs?: boolean;
   servingLines: BusLine[];
 }
 
@@ -77,6 +80,9 @@ export interface NearMeResult {
   nearestStop: BusStop;
   distanceMeters: number;
   walkingMinutes: number;
+  elevationGainMeters?: number;
+  elevationLossMeters?: number;
+  hasStairs?: boolean;
   walkingGeometry: LineStringGeometry;
   servingLines: BusLine[];
   alternativeStops: NearbyStopAlternative[];
@@ -98,9 +104,15 @@ export interface TripItinerary {
   destinationPoint: GeoPoint;
   walkToBoardMeters: number;
   walkToBoardMinutes: number;
+  walkToBoardGainMeters?: number;
+  walkToBoardLossMeters?: number;
+  walkToBoardHasStairs?: boolean;
   walkToBoardGeometry: LineStringGeometry;
   walkFromAlightMeters: number;
   walkFromAlightMinutes: number;
+  walkFromAlightGainMeters?: number;
+  walkFromAlightLossMeters?: number;
+  walkFromAlightHasStairs?: boolean;
   walkFromAlightGeometry: LineStringGeometry;
   legs: TripLeg[];
   transferHubKey?: string;
@@ -190,6 +202,7 @@ export interface FeatureFlagsConfig {
   report_issue_enabled: boolean;
   ride_mode_enabled: boolean;
   trip_planner_enabled: boolean;
+  live_radar_enabled: boolean;
 }
 
 export interface LandmarkAliasEntry {
@@ -210,4 +223,59 @@ export interface NormalizedSiteConfig {
   maintenance: MaintenanceConfig;
   contact: ContactConfig;
   features: FeatureFlagsConfig;
+}
+
+export type LandmarkCategory =
+  | 'mosque'
+  | 'pharmacy'
+  | 'health'
+  | 'education'
+  | 'bank'
+  | 'market'
+  | 'square'
+  | 'fuel'
+  | 'cafe'
+  | 'landmark';
+
+export interface StopLandmark {
+  en: string;
+  ar: string;
+  cat: LandmarkCategory;
+  dist: number;
+}
+
+export type StopLandmarksMap = Record<string, StopLandmark>;
+
+export type TaxiStandType = 'grand' | 'petit' | 'both';
+
+export interface GrandTaxiCorridor {
+  hubKey: string;
+  name_en: string;
+  name_ar: string;
+  fareMinMad: number;
+  fareMaxMad: number;
+  minutes: number;
+}
+
+export interface TaxiStand {
+  id: string;
+  type: TaxiStandType;
+  name_en: string;
+  name_ar: string;
+  lat: number;
+  lng: number;
+  corridors?: GrandTaxiCorridor[];
+}
+
+export type LiveBusSignalType = 'live_ride' | 'passed' | 'crowded' | 'delayed';
+
+export interface LiveBusSignal {
+  id: string;
+  line_number: string;
+  direction: DirectionMode;
+  signal_type: LiveBusSignalType;
+  lat: number;
+  lng: number;
+  stop_name: string | null;
+  updated_at: string;
 }

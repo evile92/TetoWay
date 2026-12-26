@@ -71,7 +71,8 @@
     "serviceStarts": "يبدأ",
     "lastBusIn": "آخر حافلة بعد",
     "lastBusNow": "آخر حافلة تنطلق الآن",
-    "estimatedDisclaimer": "التعريفات وأوقات العمل تقريبية (إيصال 2026)."
+    "estimatedDisclaimer": "التعريفات وأوقات العمل تقريبية (إيصال 2026).",
+    "nearLandmarkPrefix": "قرب"
   },
   "map": {
     "stopPopupSequence": "محطة رقم",
@@ -149,7 +150,9 @@
     "savedPlaceCancel": "إلغاء",
     "savedPlaceGpsLabel": "موقعي الحالي",
     "popularDestinationsTitle": "وجهات سريعة في تطوان",
-    "viewOnMap": "عرض على الخريطة"
+    "viewOnMap": "عرض على الخريطة",
+    "preferFlatWalkLabel": "تجنب الدروج والطلعات",
+    "stairsBadge": "دروج"
   },
   "editor": {
     "bannerTitle": "لوحة التحكم الخاصة",
@@ -392,7 +395,9 @@
     "voiceArrivingPrefix": "انزل الآن في محطة",
     "voiceTransferPrefix": "انزل الآن للتبديل في محطة",
     "voicePassedText": "تنبيه. يبدو أنك تجاوزت محطة نزولك.",
-    "voiceTestText": "تنبيهات مرافقة الرحلة تعمل بنجاح."
+    "voiceTestText": "تنبيهات مرافقة الرحلة تعمل بنجاح.",
+    "voiceNearPrefix": "قرب",
+    "conductorCardBtn": "بطاقة القابض"
   },
   "more": {
     "title": "الإعدادات والمزيد",
@@ -400,5 +405,74 @@
     "language": "اللغة",
     "mapLayers": "الخريطة والعمل بدون إنترنت",
     "support": "المساعدة والمعلومات"
+  },
+  "context": {
+    "friday_prayer": {
+      "title": "وقت صلاة الجمعة",
+      "desc": "قد تتباطأ وتيرة الحافلات مؤقتاً ما بين 12:20 و14:30."
+    },
+    "ramadan_iftar": {
+      "title": "قرب موعد الإفطار (رمضان)",
+      "desc": "معظم الخطوط تتوقف مؤقتاً قبيل أذان المغرب وبعده."
+    },
+    "rain_delay": {
+      "title": "أحوال جوية ممطرة",
+      "desc": "يُتوقع تأخر طفيف في حركة الحافلات بسبب المطر."
+    },
+    "student_peak": {
+      "title": "ذروة تنقل الطلبة",
+      "desc": "قد تشهد خطوط الكليات ازدحاماً — يُنصح بالخروج مبكراً بـ 10–15 دقيقة."
+    },
+    "summer_coastal": {
+      "title": "ضغط مروري صيفي",
+      "desc": "ازدحام الساحل قد يبطئ حركة الخطوط المتجهة للشواطئ."
+    }
+  },
+  "conductorCard": {
+    "modalTitle": "بطاقة القابض",
+    "modalSubtitle": "أظهر هذه الشاشة لقابض الحافلة عند الصعود",
+    "tellConductorPrompt": "قل للقابض: بغيت ننزل هنا",
+    "nearPrefix": "قرب",
+    "exactFareLabel": "الثمن المضبوط",
+    "prepareChangeHint": "جهّز الصرف مسبقاً قبل الصعود"
+  },
+  "taxi": {
+    "compareTitle": "مقارنة مع الطاكسي",
+    "approxDisclaimer": "تقديرات تقريبية",
+    "petitTitle": "طاكسي صغير (أزرق)",
+    "grandTitle": "طاكسي كبير",
+    "nightTariffBadge": "ليلي +50%",
+    "dayTariffBadge": "عداد نهاري",
+    "perPerson3": "للشخص (3 ركاب)",
+    "perSeat": "للمقعد",
+    "nearestStandPrefix": "من",
+    "locateStandBtn": "الخريطة",
+    "offHoursTitle": "الحافلات متوقفة حالياً",
+    "offHoursNearestTaxi": "أقرب موقف طاكسي",
+    "walkAwaySuffix": "مشياً"
+  },
+  "radar": {
+    "liveBadge": "مرصودة",
+    "shareToggleTitle": "شارك موقع الحافلة لمساعدة الركاب",
+    "shareToggleDesc": "مجهول الهوية تماماً — يتوقف فور إنهاء الرحلة",
+    "statusSharing": "جارٍ مشاركة موقع الحافلة حياً",
+    "statusWaitingRoute": "بانتظار إشارة GPS دقيقة على المسار",
+    "statusError": "تعذر الاتصال برادار الحافلات حالياً",
+    "checkinTitle": "في المحطة؟ بلّغ عن الحافلة:",
+    "btnPassed": "مرت للتو",
+    "btnCrowded": "ممتلئة",
+    "btnDelayed": "تأخر ملحوظ",
+    "feedbackSent": "تم إرسال البلاغ — شكراً لمساعدتك!",
+    "feedbackCooldown": "انتظر قليلاً قبل إرسال بلاغ آخر لنفس الخط.",
+    "feedbackUnconfigured": "الرادار الحي يعمل على الرابط المباشر للمنصة.",
+    "feedbackError": "تعذر إرسال البلاغ. حاول مرة أخرى.",
+    "typeLiveRider": "رصد حي من راكب",
+    "typePassed": "مرت للتو",
+    "typeCrowded": "ممتلئة",
+    "typeDelayed": "تأخر ملحوظ",
+    "justNow": "الآن",
+    "minsAgoSuffix": "د",
+    "viewOnMap": "الخريطة",
+    "communityBadge": "بلاغ مجتمعي"
   }
 }

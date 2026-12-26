@@ -20,6 +20,7 @@
     "offline_map_enabled": true,
     "report_issue_enabled": true,
     "ride_mode_enabled": true,
-    "trip_planner_enabled": true
+    "trip_planner_enabled": true,
+    "live_radar_enabled": true
   }
 }

@@ -10,8 +10,15 @@ import type {
   RideLegPlan,
   RideProgress,
   RideSession,
+  StopLandmarksMap,
   TripItinerary,
 } from '../types/transit';
+import { resolveStopLandmark } from '../utils/stopLandmarks';
+import {
+  clearLiveBusSignal,
+  generateRadarSessionKey,
+  publishLiveBusSignal,
+} from '../utils/liveBusRadar';
 import {
   cancelRideSpeech,
   playRideAlertTone,
@@ -30,6 +37,10 @@ import {
 } from '../utils/rideTracker';
 
 const GPS_TIMEOUT_GRACE_MS = 45_000;
+const RADAR_PUSH_INTERVAL_MS = 25_000;
+const RADAR_MAX_ACCURACY_METERS = 80;
+
+export type RideRadarStatus = 'off' | 'waiting_route' | 'sharing' | 'error';
 
 export interface UseRideModeResult {
   session: RideSession | null;
@@ -40,6 +51,8 @@ export interface UseRideModeResult {
   soundEnabled: boolean;
   followGps: boolean;
   wakeLockActive: boolean;
+  shareRadar: boolean;
+  radarStatus: RideRadarStatus;
   startFromItinerary: (itinerary: TripItinerary) => void;
   startFromLine: (line: BusLine, direction: DirectionMode, targetStopIndex?: number) => void;
   stopRide: () => void;
@@ -48,11 +61,16 @@ export interface UseRideModeResult {
   retryGps: () => void;
   manualSyncStop: (stopIndex: number) => void;
   toggleSound: () => void;
+  toggleShareRadar: () => void;
   setFollowGps: (follow: boolean) => void;
   testAlert: () => void;
 }
 
-export function useRideMode(lang: Lang): UseRideModeResult {
+export function useRideMode(
+  lang: Lang,
+  stopLandmarks?: StopLandmarksMap,
+  radarEnabled = true,
+): UseRideModeResult {
   const [session, setSession] = useState<RideSession | null>(null);
   const [progress, setProgress] = useState<RideProgress | null>(null);
   const [gpsPosition, setGpsPosition] = useState<RideGpsPosition | null>(null);
@@ -61,6 +79,8 @@ export function useRideMode(lang: Lang): UseRideModeResult {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [followGps, setFollowGps] = useState(true);
   const [wakeLockActive, setWakeLockActive] = useState(false);
+  const [shareRadar, setShareRadar] = useState(false);
+  const [radarNetworkState, setRadarNetworkState] = useState<'idle' | 'sharing' | 'error'>('idle');
 
   const activeLeg = useMemo(
     () => (session ? (session.legs[session.activeLegIndex] ?? null) : null),
@@ -68,6 +88,7 @@ export function useRideMode(lang: Lang): UseRideModeResult {
   );
 
   const langRef = useRef(lang);
+  const stopLandmarksRef = useRef<StopLandmarksMap | undefined>(stopLandmarks);
   const soundEnabledRef = useRef(soundEnabled);
   const sessionRef = useRef<RideSession | null>(session);
   const activeLegRef = useRef<RideLegPlan | null>(activeLeg);
@@ -76,15 +97,22 @@ export function useRideMode(lang: Lang): UseRideModeResult {
   const lastStopIndexRef = useRef<number | null>(null);
   const lastGpsFixAtRef = useRef<number>(0);
   const firedAlertsRef = useRef<Set<RideAlertStage>>(new Set());
+  const radarSessionKeyRef = useRef<string>('');
+  const radarSentAnyRef = useRef(false);
+  const lastRadarSentAtRef = useRef<number>(0);
+  const radarSendingRef = useRef(false);
+  const shareRadarRef = useRef(shareRadar);
 
   useEffect(() => {
     langRef.current = lang;
+    stopLandmarksRef.current = stopLandmarks;
     soundEnabledRef.current = soundEnabled;
     sessionRef.current = session;
     activeLegRef.current = activeLeg;
     progressRef.current = progress;
     gpsPositionRef.current = gpsPosition;
-  }, [lang, soundEnabled, session, activeLeg, progress, gpsPosition]);
+    shareRadarRef.current = shareRadar;
+  }, [lang, stopLandmarks, soundEnabled, session, activeLeg, progress, gpsPosition, shareRadar]);
 
   const fireStageAlert = useCallback((stage: RideAlertStage, leg: RideLegPlan) => {
     if (stage === 'riding') return;
@@ -101,12 +129,21 @@ export function useRideMode(lang: Lang): UseRideModeResult {
     const tr = TRANSLATIONS[currentLang].ride;
     const targetStop = leg.stops[leg.targetStopIndex] ?? leg.stops[leg.stops.length - 1];
     const targetName = targetStop ? resolveStopLabel(targetStop, currentLang).text : '';
+    const landmark = targetStop
+      ? resolveStopLandmark(stopLandmarksRef.current, targetStop.id, currentLang)
+      : null;
+    const landmarkSuffix = landmark
+      ? `${currentLang === 'ar' ? '، ' : ', '}${tr.voiceNearPrefix} ${landmark.label.text}`
+      : '';
 
     if (stage === 'approaching') {
-      speakRideAnnouncement(`${tr.voiceApproachingPrefix} ${targetName}`, currentLang);
+      speakRideAnnouncement(
+        `${tr.voiceApproachingPrefix} ${targetName}${landmarkSuffix}`,
+        currentLang,
+      );
     } else if (stage === 'arriving') {
       const prefix = leg.isTransferLeg ? tr.voiceTransferPrefix : tr.voiceArrivingPrefix;
-      speakRideAnnouncement(`${prefix} ${targetName}`, currentLang);
+      speakRideAnnouncement(`${prefix} ${targetName}${landmarkSuffix}`, currentLang);
     } else if (stage === 'passed') {
       speakRideAnnouncement(tr.voicePassedText, currentLang);
     }
@@ -222,6 +259,9 @@ export function useRideMode(lang: Lang): UseRideModeResult {
     firedAlertsRef.current.clear();
     lastStopIndexRef.current = null;
     lastGpsFixAtRef.current = 0;
+    radarSessionKeyRef.current = generateRadarSessionKey('rid');
+    radarSentAnyRef.current = false;
+    lastRadarSentAtRef.current = 0;
 
     const firstLeg = nextSession.legs[nextSession.activeLegIndex] ?? null;
     const initialProgress = firstLeg ? getInitialRideProgress(firstLeg) : null;
@@ -238,6 +278,8 @@ export function useRideMode(lang: Lang): UseRideModeResult {
     setGpsStatus(hasGeo ? 'searching' : 'unavailable');
     setFollowGps(true);
     setWakeLockActive(false);
+    setShareRadar(false);
+    setRadarNetworkState('idle');
     setGpsAttempt((prev) => prev + 1);
 
     if (soundEnabledRef.current) {
@@ -262,6 +304,12 @@ export function useRideMode(lang: Lang): UseRideModeResult {
   );
 
   const stopRide = useCallback(() => {
+    if (radarSentAnyRef.current && radarSessionKeyRef.current) {
+      clearLiveBusSignal(radarSessionKeyRef.current);
+    }
+    radarSentAnyRef.current = false;
+    lastRadarSentAtRef.current = 0;
+    radarSessionKeyRef.current = '';
     cancelRideSpeech();
     firedAlertsRef.current.clear();
     lastStopIndexRef.current = null;
@@ -274,7 +322,102 @@ export function useRideMode(lang: Lang): UseRideModeResult {
     setProgress(null);
     setGpsPosition(null);
     setWakeLockActive(false);
+    setShareRadar(false);
+    setRadarNetworkState('idle');
   }, []);
+
+  const toggleShareRadar = useCallback(() => {
+    if (!radarEnabled) return;
+    setShareRadar((prev) => {
+      const next = !prev;
+      if (!next) {
+        if (radarSentAnyRef.current && radarSessionKeyRef.current) {
+          clearLiveBusSignal(radarSessionKeyRef.current);
+        }
+        radarSentAnyRef.current = false;
+        lastRadarSentAtRef.current = 0;
+        setRadarNetworkState('idle');
+      } else {
+        lastRadarSentAtRef.current = 0;
+        setRadarNetworkState('idle');
+      }
+      return next;
+    });
+  }, [radarEnabled]);
+
+  const radarEligible =
+    isActive &&
+    shareRadar &&
+    radarEnabled &&
+    activeLeg !== null &&
+    gpsStatus === 'tracking' &&
+    gpsPosition !== null &&
+    progress !== null &&
+    !progress.offRoute &&
+    gpsPosition.accuracy <= RADAR_MAX_ACCURACY_METERS;
+
+  const radarStatus: RideRadarStatus =
+    !isActive || !shareRadar || !radarEnabled
+      ? 'off'
+      : !radarEligible
+        ? 'waiting_route'
+        : radarNetworkState === 'sharing'
+          ? 'sharing'
+          : radarNetworkState === 'error'
+            ? 'error'
+            : 'waiting_route';
+
+  // Anonymous live bus radar publishing while opted in and locked on route
+  useEffect(() => {
+    if (!isActive || !shareRadar || !radarEnabled || !activeLeg) return;
+
+    const handlePageHide = () => {
+      if (radarSentAnyRef.current && radarSessionKeyRef.current) {
+        clearLiveBusSignal(radarSessionKeyRef.current);
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
+    if (!radarEligible || !gpsPosition || !progress) {
+      return () => {
+        window.removeEventListener('pagehide', handlePageHide);
+      };
+    }
+
+    const now = Date.now();
+    if (!radarSendingRef.current && now - lastRadarSentAtRef.current >= RADAR_PUSH_INTERVAL_MS) {
+      radarSendingRef.current = true;
+      lastRadarSentAtRef.current = now;
+      if (!radarSessionKeyRef.current) {
+        radarSessionKeyRef.current = generateRadarSessionKey('rid');
+      }
+      const curStop = activeLeg.stops[progress.currentStopIndex];
+      const stopName = curStop ? curStop.name_en || curStop.name_ar || null : null;
+
+      void publishLiveBusSignal({
+        session_key: radarSessionKeyRef.current,
+        line_number: activeLeg.line.number,
+        direction: sessionRef.current?.direction ?? 'outbound',
+        signal_type: 'live_ride',
+        lat: gpsPosition.lat,
+        lng: gpsPosition.lng,
+        stop_name: stopName,
+      }).then((res) => {
+        radarSendingRef.current = false;
+        if (!shareRadarRef.current || !sessionRef.current) return;
+        if (res === 'sent') {
+          radarSentAnyRef.current = true;
+          setRadarNetworkState('sharing');
+        } else {
+          setRadarNetworkState('error');
+        }
+      });
+    }
+
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [isActive, shareRadar, radarEnabled, radarEligible, activeLeg, gpsPosition, progress]);
 
   const setTargetStopIndex = useCallback((nextTargetIdx: number) => {
     const prev = sessionRef.current;
@@ -397,6 +540,8 @@ export function useRideMode(lang: Lang): UseRideModeResult {
     soundEnabled,
     followGps,
     wakeLockActive,
+    shareRadar,
+    radarStatus,
     startFromItinerary,
     startFromLine,
     stopRide,
@@ -405,6 +550,7 @@ export function useRideMode(lang: Lang): UseRideModeResult {
     retryGps,
     manualSyncStop,
     toggleSound,
+    toggleShareRadar,
     setFollowGps,
     testAlert,
   };

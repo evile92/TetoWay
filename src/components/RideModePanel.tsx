@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Crosshair,
   Flag,
+  IdCard,
+  Landmark,
   Radio,
   Repeat,
   RotateCcw,
@@ -25,9 +27,13 @@ import type {
   RideLegPlan,
   RideProgress,
   RideSession,
+  StopLandmarksMap,
 } from '../types/transit';
 import { formatRideDistance, formatStopsRemainingLabel } from '../utils/rideTracker';
+import { resolveStopLandmark } from '../utils/stopLandmarks';
+import type { RideRadarStatus } from '../hooks/useRideMode';
 import { BidiText, LineBadge } from './BidiText';
+import { ConductorCardModal } from './ConductorCardModal';
 
 interface RideModePanelProps {
   lang: Lang;
@@ -48,6 +54,11 @@ interface RideModePanelProps {
   onToggleSound: () => void;
   onToggleFollowGps: () => void;
   onTestAlert: () => void;
+  stopLandmarks?: StopLandmarksMap;
+  radarEnabled?: boolean;
+  shareRadar?: boolean;
+  radarStatus?: RideRadarStatus;
+  onToggleShareRadar?: () => void;
 }
 
 export function RideModePanel({
@@ -69,11 +80,17 @@ export function RideModePanel({
   onToggleSound,
   onToggleFollowGps,
   onTestAlert,
+  stopLandmarks,
+  radarEnabled = false,
+  shareRadar = false,
+  radarStatus = 'off',
+  onToggleShareRadar,
 }: RideModePanelProps) {
   const t = TRANSLATIONS[lang];
   const r = t.ride;
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const [testedFeedback, setTestedFeedback] = useState(false);
+  const [conductorCardOpen, setConductorCardOpen] = useState(false);
   const testTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -86,6 +103,9 @@ export function RideModePanel({
 
   const targetStop =
     activeLeg.stops[activeLeg.targetStopIndex] ?? activeLeg.stops[activeLeg.stops.length - 1];
+  const targetLandmark = targetStop
+    ? resolveStopLandmark(stopLandmarks, targetStop.id, lang)
+    : null;
   const nextStop = activeLeg.stops[progress.nextStopIndex] ?? null;
 
   const targetDist =
@@ -448,8 +468,22 @@ export function RideModePanel({
             )}
           </div>
 
+          {targetLandmark && (
+            <div
+              data-testid="ride-target-landmark"
+              className="flex items-center gap-1.5 text-[11px] text-[#4A657A] dark:text-[#9AB5CA]"
+            >
+              <Landmark
+                className="w-3 h-3 text-[#0155A6] dark:text-[#34D399] shrink-0"
+                strokeWidth={1.75}
+              />
+              <span className="shrink-0">{r.voiceNearPrefix}</span>
+              <BidiText label={targetLandmark.label} className="truncate font-medium" />
+            </div>
+          )}
+
           <div className="pt-2 border-t border-[#E6EFF5] dark:border-[#152D44] flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {wakeLockActive && (
                 <span
                   data-testid="ride-wakelock-badge"
@@ -458,6 +492,17 @@ export function RideModePanel({
                   <Sun className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                   <span>{r.wakeLockOn}</span>
                 </span>
+              )}
+              {targetStop && (
+                <button
+                  type="button"
+                  onClick={() => setConductorCardOpen(true)}
+                  data-testid="ride-conductor-card-btn"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-[#EEF5F9] dark:bg-[#0D2236] hover:border-[#0155A6]/50 dark:hover:border-[#34D399]/50 text-[11px] font-medium text-[#0155A6] dark:text-[#34D399] transition-colors cursor-pointer"
+                >
+                  <IdCard className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                  <span>{r.conductorCardBtn}</span>
+                </button>
               )}
             </div>
 
@@ -471,6 +516,61 @@ export function RideModePanel({
               <span>{testedFeedback ? r.testAlertNotice : r.testAlertBtn}</span>
             </button>
           </div>
+
+          {radarEnabled && onToggleShareRadar && (
+            <div className="pt-2 border-t border-[#E6EFF5] dark:border-[#152D44]">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={shareRadar}
+                onClick={onToggleShareRadar}
+                data-testid="ride-share-radar-toggle"
+                className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg border text-start transition-colors cursor-pointer ${
+                  shareRadar
+                    ? 'bg-emerald-50/80 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800/70'
+                    : 'bg-[#F4F8FB] border-[#DCE6EE] dark:bg-[#0D2236] dark:border-[#183550]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA]">
+                    <Radio
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        radarStatus === 'sharing'
+                          ? 'text-[#01A069] dark:text-[#34D399]'
+                          : shareRadar
+                            ? 'text-amber-500'
+                            : 'text-[#526D82] dark:text-[#85A3BC]'
+                      }`}
+                      strokeWidth={1.75}
+                    />
+                    <span className="truncate">{t.radar.shareToggleTitle}</span>
+                  </div>
+                  <div className="text-[10px] text-[#526D82] dark:text-[#85A3BC] mt-0.5 truncate">
+                    {!shareRadar
+                      ? t.radar.shareToggleDesc
+                      : radarStatus === 'sharing'
+                        ? t.radar.statusSharing
+                        : radarStatus === 'error'
+                          ? t.radar.statusError
+                          : t.radar.statusWaitingRoute}
+                  </div>
+                </div>
+
+                <span
+                  dir="ltr"
+                  className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                    shareRadar ? 'bg-[#01A069]' : 'bg-[#CBDCE8] dark:bg-[#1E3D5C]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3 w-3 rounded-full bg-white shadow-xs transition-transform ${
+                      shareRadar ? 'translate-x-3.5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Off-route Gentle Notice */}
@@ -625,6 +725,17 @@ export function RideModePanel({
           </div>
         </div>
       </div>
+
+      {targetStop && (
+        <ConductorCardModal
+          open={conductorCardOpen}
+          onClose={() => setConductorCardOpen(false)}
+          lang={lang}
+          line={activeLeg.line}
+          targetStop={targetStop}
+          landmark={targetLandmark}
+        />
+      )}
     </div>
   );
 }

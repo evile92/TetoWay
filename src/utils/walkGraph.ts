@@ -2,10 +2,11 @@ import type { GeoPoint, LineStringGeometry } from '../types/transit';
 
 const WALK_GRAPH_URL = '/data/tetouan-walk.bin';
 const MAGIC_TTWK = 0x4b575454; // 'TTWK' little-endian
-const SUPPORTED_VERSION = 1;
+export const EDGE_FLAG_STEPS = 1;
 const GRID_CELL_DEG = 0.0025; // ~275m spatial bucket
 const DEFAULT_SNAP_METERS = 350;
 const MAX_EXPANSIONS = 18_000;
+const WALK_SPEED_METERS_PER_MIN = 75;
 const EARTH_RADIUS_METERS = 6_371_008.8;
 const METERS_PER_DEG_LAT = 111_320;
 const DEG_TO_RAD = Math.PI / 180;
@@ -21,8 +22,29 @@ function haversineMeters(lng1: number, lat1: number, lng2: number, lat2: number)
   return 2 * EARTH_RADIUS_METERS * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function estimateWalkMinutes(
+  distanceMeters: number,
+  elevationGainMeters: number,
+  stairsMeters: number,
+): number {
+  return Math.max(
+    1,
+    Math.round(distanceMeters / WALK_SPEED_METERS_PER_MIN + elevationGainMeters / 10 + stairsMeters / 60),
+  );
+}
+
+export interface WalkRouteOptions {
+  maxRouteMeters?: number;
+  preferFlat?: boolean;
+}
+
 export interface WalkRouteResult {
   distanceMeters: number;
+  durationMinutes: number;
+  elevationGainMeters: number;
+  elevationLossMeters: number;
+  hasStairs: boolean;
+  stairsMeters: number;
   geometry: LineStringGeometry;
   isStreetRouted: boolean;
 }
@@ -36,9 +58,21 @@ function cellKey(cx: number, cy: number): number {
   return (cx + 500_000) * 1_000_000 + (cy + 500_000);
 }
 
+function normalizeRouteOptions(
+  arg?: number | WalkRouteOptions,
+): { maxRouteMeters?: number; preferFlat: boolean } {
+  if (typeof arg === 'number') {
+    return { maxRouteMeters: arg, preferFlat: false };
+  }
+  return {
+    maxRouteMeters: arg?.maxRouteMeters,
+    preferFlat: Boolean(arg?.preferFlat),
+  };
+}
+
 /**
- * Compact, zero-copy CSR offline pedestrian street graph with spatial hashing
- * and O(1)-reset generation-stamped A* routing.
+ * Compact, zero-copy CSR offline pedestrian street graph with spatial hashing,
+ * optional TTWK v2 DEM elevations + stairs flags, and O(1)-reset A* routing.
  */
 export class WalkGraph {
   readonly nodeCount: number;
@@ -48,6 +82,8 @@ export class WalkGraph {
   private readonly offsets: Uint32Array;
   private readonly targets: Uint32Array;
   private readonly weights: Uint16Array;
+  private readonly elevMeters: Int16Array | null;
+  private readonly edgeFlags: Uint8Array | null;
 
   // Spatial uniform grid for sub-millisecond point-to-street snapping
   private readonly grid: Map<number, number[]>;
@@ -55,6 +91,7 @@ export class WalkGraph {
   // Reusable A* scratch buffers (zero allocations across queries)
   private readonly gScore: Float32Array;
   private readonly cameFrom: Int32Array;
+  private readonly cameFromEdge: Int32Array;
   private readonly seenStamp: Uint32Array;
   private readonly closedStamp: Uint32Array;
   private generation = 0;
@@ -70,6 +107,8 @@ export class WalkGraph {
     offsets: Uint32Array,
     targets: Uint32Array,
     weights: Uint16Array,
+    elevMeters: Int16Array | null = null,
+    edgeFlags: Uint8Array | null = null,
   ) {
     this.nodeCount = nodeCount;
     this.edgeCount = edgeCount;
@@ -78,9 +117,12 @@ export class WalkGraph {
     this.offsets = offsets;
     this.targets = targets;
     this.weights = weights;
+    this.elevMeters = elevMeters;
+    this.edgeFlags = edgeFlags;
 
     this.gScore = new Float32Array(nodeCount);
     this.cameFrom = new Int32Array(nodeCount);
+    this.cameFromEdge = new Int32Array(nodeCount);
     this.seenStamp = new Uint32Array(nodeCount);
     this.closedStamp = new Uint32Array(nodeCount);
 
@@ -99,6 +141,10 @@ export class WalkGraph {
       }
       bucket.push(i);
     }
+  }
+
+  get hasElevationData(): boolean {
+    return this.elevMeters !== null;
   }
 
   /** Snap any [lng, lat] point to the nearest walkable street node within `maxSnapMeters`. */
@@ -149,14 +195,26 @@ export class WalkGraph {
   }
 
   /**
-   * Compute the shortest offline pedestrian street route between `from` and `to`.
-   * Returns `null` if either endpoint is off the road network or no path exists within `maxRouteMeters`.
+   * Compute an offline pedestrian street route between `from` and `to`.
+   * When `preferFlat` is enabled on TTWK v2 graphs, penalizes climbs and stairs
+   * while returning exact physical meters, elevation gain/loss, and stair presence.
    */
-  route(from: GeoPoint, to: GeoPoint, maxRouteMeters?: number): WalkRouteResult | null {
+  route(
+    from: GeoPoint,
+    to: GeoPoint,
+    maxRouteMetersOrOptions?: number | WalkRouteOptions,
+  ): WalkRouteResult | null {
+    const { maxRouteMeters, preferFlat } = normalizeRouteOptions(maxRouteMetersOrOptions);
     const directMeters = haversineMeters(from.lng, from.lat, to.lng, to.lat);
     if (directMeters <= 25) {
+      const dist = Math.round(directMeters);
       return {
-        distanceMeters: Math.round(directMeters),
+        distanceMeters: dist,
+        durationMinutes: estimateWalkMinutes(dist, 0, 0),
+        elevationGainMeters: 0,
+        elevationLossMeters: 0,
+        hasStairs: false,
+        stairsMeters: 0,
         geometry: {
           type: 'LineString',
           coordinates: [
@@ -180,8 +238,14 @@ export class WalkGraph {
     }
 
     if (startSnap.nodeIndex === goalSnap.nodeIndex) {
+      const dist = Math.round(directMeters);
       return {
-        distanceMeters: Math.round(directMeters),
+        distanceMeters: dist,
+        durationMinutes: estimateWalkMinutes(dist, 0, 0),
+        elevationGainMeters: 0,
+        elevationLossMeters: 0,
+        hasStairs: false,
+        stairsMeters: 0,
         geometry: {
           type: 'LineString',
           coordinates: [
@@ -209,8 +273,21 @@ export class WalkGraph {
     }
     const gen = this.generation;
 
-    const { latE6, lngE6, offsets, targets, weights, gScore, cameFrom, seenStamp, closedStamp } =
-      this;
+    const {
+      latE6,
+      lngE6,
+      offsets,
+      targets,
+      weights,
+      elevMeters,
+      edgeFlags,
+      gScore,
+      cameFrom,
+      cameFromEdge,
+      seenStamp,
+      closedStamp,
+    } = this;
+    const usePenalties = preferFlat && (elevMeters !== null || edgeFlags !== null);
 
     let heapSize = 0;
     const pushHeap = (node: number, f: number) => {
@@ -268,15 +345,17 @@ export class WalkGraph {
     seenStamp[startIdx] = gen;
     gScore[startIdx] = 0;
     cameFrom[startIdx] = -1;
+    cameFromEdge[startIdx] = -1;
 
     const initDx = (lngE6[startIdx] - goalLngE6) * mPerE6Lng;
     const initDy = (latE6[startIdx] - goalLatE6) * mPerE6Lat;
     pushHeap(startIdx, Math.hypot(initDx, initDy) * 0.995);
 
-    const graphBudget = Math.max(
+    const baseBudget = Math.max(
       100,
       distanceLimit - startSnap.snapDistanceMeters - goalSnap.snapDistanceMeters,
     );
+    const graphBudget = usePenalties ? baseBudget * 2.5 : baseBudget;
 
     let expansions = 0;
     let reached = false;
@@ -298,6 +377,7 @@ export class WalkGraph {
 
       expansions += 1;
       const gU = gScore[u];
+      const elevU = elevMeters ? elevMeters[u] : 0;
       const edgeStart = offsets[u];
       const edgeEnd = offsets[u + 1];
 
@@ -305,13 +385,28 @@ export class WalkGraph {
         const v = targets[e];
         if (closedStamp[v] === gen) continue;
 
-        const tentativeG = gU + weights[e];
+        const dist = weights[e];
+        let stepCost = dist;
+        if (usePenalties) {
+          if (edgeFlags && (edgeFlags[e] & EDGE_FLAG_STEPS) !== 0) {
+            stepCost += dist * 3.5 + 80;
+          }
+          if (elevMeters) {
+            const deltaElev = elevMeters[v] - elevU;
+            if (deltaElev > 0) {
+              stepCost += deltaElev * 8;
+            }
+          }
+        }
+
+        const tentativeG = gU + stepCost;
         if (tentativeG > graphBudget) continue;
 
         if (seenStamp[v] !== gen || tentativeG < gScore[v]) {
           seenStamp[v] = gen;
           gScore[v] = tentativeG;
           cameFrom[v] = u;
+          cameFromEdge[v] = e;
 
           const dx = (lngE6[v] - goalLngE6) * mPerE6Lng;
           const dy = (latE6[v] - goalLatE6) * mPerE6Lat;
@@ -325,14 +420,55 @@ export class WalkGraph {
       return null;
     }
 
-    // Reconstruct path from goalIdx back to startIdx
+    // Reconstruct path and exact physical distance + terrain metrics from traversed edges
     const nodeChain: number[] = [];
+    const edgeChain: number[] = [];
     let cur = goalIdx;
     while (cur !== -1) {
       nodeChain.push(cur);
+      const edgeIdx = cameFromEdge[cur];
+      if (edgeIdx !== -1) {
+        edgeChain.push(edgeIdx);
+      }
       cur = cameFrom[cur];
     }
     nodeChain.reverse();
+    edgeChain.reverse();
+
+    let actualGraphMeters = 0;
+    let elevationGainMeters = 0;
+    let elevationLossMeters = 0;
+    let stairsMeters = 0;
+
+    for (let i = 0; i < edgeChain.length; i++) {
+      const e = edgeChain[i];
+      const w = weights[e];
+      actualGraphMeters += w;
+      if (edgeFlags && (edgeFlags[e] & EDGE_FLAG_STEPS) !== 0) {
+        stairsMeters += w;
+      }
+      if (elevMeters) {
+        const u = nodeChain[i];
+        const v = nodeChain[i + 1];
+        const delta = elevMeters[v] - elevMeters[u];
+        if (delta > 0) {
+          elevationGainMeters += delta;
+        } else if (delta < 0) {
+          elevationLossMeters += -delta;
+        }
+      }
+    }
+
+    const totalMeters = Math.max(
+      Math.round(directMeters),
+      Math.round(startSnap.snapDistanceMeters + actualGraphMeters + goalSnap.snapDistanceMeters),
+    );
+
+    // Allow slightly longer flat detours up to +45% over distanceLimit
+    const physicalLimit = usePenalties ? distanceLimit * 1.45 : distanceLimit;
+    if (totalMeters > physicalLimit) {
+      return null;
+    }
 
     const coords: [number, number][] = [];
     const firstNodeLng = lngE6[nodeChain[0]] * 1e-6;
@@ -353,17 +489,13 @@ export class WalkGraph {
       coords.push([to.lng, to.lat]);
     }
 
-    const totalMeters = Math.max(
-      Math.round(directMeters),
-      Math.round(startSnap.snapDistanceMeters + gScore[goalIdx] + goalSnap.snapDistanceMeters),
-    );
-
-    if (totalMeters > distanceLimit) {
-      return null;
-    }
-
     return {
       distanceMeters: totalMeters,
+      durationMinutes: estimateWalkMinutes(totalMeters, elevationGainMeters, stairsMeters),
+      elevationGainMeters,
+      elevationLossMeters,
+      hasStairs: stairsMeters > 0,
+      stairsMeters,
       geometry: {
         type: 'LineString',
         coordinates: coords,
@@ -373,7 +505,7 @@ export class WalkGraph {
   }
 }
 
-/** Parse a `TTWK` v1 binary ArrayBuffer into an indexed `WalkGraph` with zero copies. */
+/** Parse a `TTWK` v1 or v2 binary ArrayBuffer into an indexed `WalkGraph` with zero copies. */
 export function parseWalkGraphBuffer(buffer: ArrayBuffer): WalkGraph | null {
   if (buffer.byteLength < 16) return null;
 
@@ -383,15 +515,16 @@ export function parseWalkGraphBuffer(buffer: ArrayBuffer): WalkGraph | null {
   const nodeCount = view.getUint32(8, true);
   const edgeCount = view.getUint32(12, true);
 
-  if (magic !== MAGIC_TTWK || version !== SUPPORTED_VERSION || nodeCount === 0) {
+  if (magic !== MAGIC_TTWK || (version !== 1 && version !== 2) || nodeCount === 0) {
     return null;
   }
 
-  const expectedBytes =
+  const v1Bytes =
     16 + nodeCount * 4 + nodeCount * 4 + (nodeCount + 1) * 4 + edgeCount * 4 + edgeCount * 2;
-  if (buffer.byteLength !== expectedBytes) {
-    return null;
-  }
+  const v2Bytes = v1Bytes + nodeCount * 2 + edgeCount;
+
+  if (version === 1 && buffer.byteLength !== v1Bytes) return null;
+  if (version === 2 && buffer.byteLength !== v2Bytes) return null;
 
   let offset = 16;
   const latE6 = new Int32Array(buffer, offset, nodeCount);
@@ -403,8 +536,27 @@ export function parseWalkGraphBuffer(buffer: ArrayBuffer): WalkGraph | null {
   const targets = new Uint32Array(buffer, offset, edgeCount);
   offset += edgeCount * 4;
   const weights = new Uint16Array(buffer, offset, edgeCount);
+  offset += edgeCount * 2;
 
-  return new WalkGraph(nodeCount, edgeCount, latE6, lngE6, offsets, targets, weights);
+  let elevMeters: Int16Array | null = null;
+  let edgeFlags: Uint8Array | null = null;
+  if (version === 2) {
+    elevMeters = new Int16Array(buffer, offset, nodeCount);
+    offset += nodeCount * 2;
+    edgeFlags = new Uint8Array(buffer, offset, edgeCount);
+  }
+
+  return new WalkGraph(
+    nodeCount,
+    edgeCount,
+    latE6,
+    lngE6,
+    offsets,
+    targets,
+    weights,
+    elevMeters,
+    edgeFlags,
+  );
 }
 
 /** Route using the offline street graph when loaded, or fall back cleanly to straight line. */
@@ -412,15 +564,21 @@ export function routeWalkOrFallback(
   from: GeoPoint,
   to: GeoPoint,
   walkGraph: WalkGraph | null | undefined,
-  maxRouteMeters?: number,
+  options?: number | WalkRouteOptions,
 ): WalkRouteResult {
   if (walkGraph) {
-    const routed = walkGraph.route(from, to, maxRouteMeters);
+    const routed = walkGraph.route(from, to, options);
     if (routed) return routed;
   }
 
+  const dist = Math.round(haversineMeters(from.lng, from.lat, to.lng, to.lat));
   return {
-    distanceMeters: Math.round(haversineMeters(from.lng, from.lat, to.lng, to.lat)),
+    distanceMeters: dist,
+    durationMinutes: estimateWalkMinutes(dist, 0, 0),
+    elevationGainMeters: 0,
+    elevationLossMeters: 0,
+    hasStairs: false,
+    stairsMeters: 0,
     geometry: {
       type: 'LineString',
       coordinates: [

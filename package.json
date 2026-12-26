@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "generate:data": "node scripts/generate-transit-data.mjs",
     "generate:seo": "node scripts/generate-seo.mjs",
-    "generate:walk": "node scripts/build-walk-graph.mjs"
+    "generate:walk": "node scripts/build-walk-graph.mjs",
+    "enrich:walk": "node scripts/build-walk-graph.mjs --enrich",
+    "generate:landmarks": "node scripts/build-stop-landmarks.mjs",
+    "generate:taxis": "node scripts/build-taxi-stands.mjs"
   },
   "dependencies": {
     "@protomaps/basemaps": "^5.7.2",

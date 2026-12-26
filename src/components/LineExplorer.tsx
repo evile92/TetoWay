@@ -25,12 +25,23 @@ import type {
   DirectionMode,
   Lang,
   LineCategoryFilter,
+  StopLandmarksMap,
 } from '../types/transit';
 import { buildShareUrl } from '../utils/deepLink';
+import { getSignalAgeMinutes } from '../utils/liveBusRadar';
+import { getMoroccanContextWarnings } from '../utils/moroccoContext';
+import { resolveStopLandmark } from '../utils/stopLandmarks';
+import type {
+  CheckinResultStatus,
+  SubmitCheckinArgs,
+} from '../hooks/useLiveBusRadar';
+import type { LiveBusSignal, LiveBusSignalType } from '../types/transit';
 import { normalizeSearchText } from '../utils/stopSearch';
 import { formatDistanceKm, getLineRouteStats } from '../utils/transitGeo';
 import { getLineServiceStatus } from '../utils/transitSchedule';
+import type { TetouanWeather } from '../hooks/useTetouanWeather';
 import { BidiText, LineBadge } from './BidiText';
+import { ContextNoticeStrip } from './ContextNoticeStrip';
 import { ShareButton } from './ShareButton';
 
 interface LineExplorerProps {
@@ -50,6 +61,12 @@ interface LineExplorerProps {
   onAutoFocusHandled?: () => void;
   showPageHeader?: boolean;
   layoutVariant?: 'desktop' | 'mobile';
+  weather?: TetouanWeather | null;
+  stopLandmarks?: StopLandmarksMap;
+  radarEnabled?: boolean;
+  liveSignalsByLine?: Map<string, LiveBusSignal[]>;
+  onSubmitCheckin?: (args: SubmitCheckinArgs) => Promise<CheckinResultStatus>;
+  onFocusLiveSignal?: (signal: LiveBusSignal) => void;
 }
 
 interface LineListCardProps {
@@ -58,6 +75,7 @@ interface LineListCardProps {
   now: Date;
   isFavorite: boolean;
   layoutVariant: 'desktop' | 'mobile';
+  liveCount?: number;
   onSelectLine: (line: BusLine) => void;
   onViewLineOnMap?: (line: BusLine) => void;
   onToggleFavorite: (lineId: string) => void;
@@ -102,6 +120,7 @@ function LineListCard({
   now,
   isFavorite,
   layoutVariant,
+  liveCount = 0,
   onSelectLine,
   onViewLineOnMap,
   onToggleFavorite,
@@ -201,12 +220,27 @@ function LineListCard({
             </span>
           )}
 
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-[10px] font-medium text-[#4A657A] dark:text-[#85A3BC] tabular-nums shrink-0 whitespace-nowrap">
-            <span>{categoryLabel}</span>
-            <span>·</span>
-            <span dir="ltr">{line.stops.length}</span>
-            <span>{t.explorer.stopsCount}</span>
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {liveCount > 0 && (
+              <span
+                data-testid={`line-live-badge-${line.id}`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#018A5B] dark:bg-emerald-950/65 dark:border-emerald-700/70 dark:text-[#34D399] text-[10px] font-semibold tabular-nums whitespace-nowrap"
+              >
+                <span className="relative flex h-1.5 w-1.5 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#01A069] dark:bg-[#34D399] opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#01A069] dark:bg-[#34D399]" />
+                </span>
+                <span>{t.radar.liveBadge}</span>
+                {liveCount > 1 && <span dir="ltr">{liveCount}</span>}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-[10px] font-medium text-[#4A657A] dark:text-[#85A3BC] tabular-nums shrink-0 whitespace-nowrap">
+              <span>{categoryLabel}</span>
+              <span>·</span>
+              <span dir="ltr">{line.stops.length}</span>
+              <span>{t.explorer.stopsCount}</span>
+            </span>
+          </div>
         </div>
 
         {/* Row 3: Intermediate Stops Preview */}
@@ -310,13 +344,35 @@ export function LineExplorer({
   onAutoFocusHandled,
   showPageHeader = false,
   layoutVariant = 'mobile',
+  weather = null,
+  stopLandmarks,
+  radarEnabled = false,
+  liveSignalsByLine,
+  onSubmitCheckin,
+  onFocusLiveSignal,
 }: LineExplorerProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const [category, setCategory] = useState<LineCategoryFilter>('all');
   const [query, setQuery] = useState('');
   const [now, setNow] = useState(() => new Date());
+  const [checkinBusy, setCheckinBusy] = useState<Exclude<LiveBusSignalType, 'live_ride'> | null>(
+    null,
+  );
+  const [checkinFeedback, setCheckinFeedback] = useState<{
+    lineId: string;
+    status: CheckinResultStatus;
+  } | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const checkinTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (checkinTimerRef.current !== null) {
+        window.clearTimeout(checkinTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 60_000);
@@ -399,11 +455,55 @@ export function LineExplorer({
 
   if (selectedLine) {
     const isSelectedFavorite = favoriteSet.has(selectedLine.id);
+    const selectedLiveSignals = liveSignalsByLine?.get(selectedLine.number) ?? [];
+    const freshestSignal = selectedLiveSignals[0] ?? null;
+    const freshestAge = freshestSignal
+      ? getSignalAgeMinutes(freshestSignal.updated_at, now.getTime())
+      : 0;
+    const freshestTypeLabel = freshestSignal
+      ? freshestSignal.signal_type === 'live_ride'
+        ? t.radar.typeLiveRider
+        : freshestSignal.signal_type === 'passed'
+          ? t.radar.typePassed
+          : freshestSignal.signal_type === 'crowded'
+            ? t.radar.typeCrowded
+            : t.radar.typeDelayed
+      : '';
+
+    const activeCheckinFeedback =
+      checkinFeedback && checkinFeedback.lineId === selectedLine.id
+        ? checkinFeedback.status
+        : null;
+
+    const handleCheckin = async (signalType: Exclude<LiveBusSignalType, 'live_ride'>) => {
+      if (!onSubmitCheckin || checkinBusy) return;
+      const targetLineId = selectedLine.id;
+      setCheckinBusy(signalType);
+      const res = await onSubmitCheckin({
+        line: selectedLine,
+        direction,
+        signalType,
+      });
+      setCheckinBusy(null);
+      setCheckinFeedback({ lineId: targetLineId, status: res });
+      if (checkinTimerRef.current !== null) {
+        window.clearTimeout(checkinTimerRef.current);
+      }
+      checkinTimerRef.current = window.setTimeout(() => {
+        setCheckinFeedback(null);
+      }, 4000);
+    };
+
     const serviceStatus = getLineServiceStatus(
       selectedLine.first_departure,
       selectedLine.last_departure,
       now,
     );
+    const contextWarnings = getMoroccanContextWarnings({
+      lineNumbers: [selectedLine.number],
+      weather,
+      now,
+    });
     const routeStats = getLineRouteStats(selectedLine);
     const orderedStops =
       direction === 'outbound' ? selectedLine.stops : [...selectedLine.stops].reverse();
@@ -660,6 +760,100 @@ export function LineExplorer({
             {t.explorer.estimatedDisclaimer}
           </p>
 
+          <ContextNoticeStrip lang={lang} warnings={contextWarnings} compact />
+
+          {freshestSignal && (
+            <div
+              data-testid="line-live-radar-banner"
+              className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/85 dark:bg-emerald-950/45 px-2.5 py-2 flex items-center justify-between gap-2 text-[11px]"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5 font-semibold text-[#016E48] dark:text-[#34D399]">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#01A069] dark:bg-[#34D399] opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#01A069] dark:bg-[#34D399]" />
+                  </span>
+                  <span className="truncate">{freshestTypeLabel}</span>
+                  <span className="opacity-60">·</span>
+                  <span className="tabular-nums shrink-0 inline-flex items-center gap-0.5">
+                    {freshestAge === 0 ? (
+                      <span>{t.radar.justNow}</span>
+                    ) : (
+                      <>
+                        <span dir="ltr">{freshestAge}</span>
+                        <span>{t.radar.minsAgoSuffix}</span>
+                      </>
+                    )}
+                  </span>
+                </div>
+                {freshestSignal.stop_name && (
+                  <div className="text-[10px] text-[#4A657A] dark:text-[#9AB5CA] truncate">
+                    {freshestSignal.stop_name}
+                  </div>
+                )}
+              </div>
+              {onFocusLiveSignal && (
+                <button
+                  type="button"
+                  onClick={() => onFocusLiveSignal(freshestSignal)}
+                  data-testid="focus-live-signal-btn"
+                  className="shrink-0 px-2 py-1 rounded border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-[#0D2236] text-[10px] font-semibold text-[#016E48] dark:text-[#34D399] cursor-pointer"
+                >
+                  {t.radar.viewOnMap}
+                </button>
+              )}
+            </div>
+          )}
+
+          {radarEnabled && onSubmitCheckin && (
+            <div
+              data-testid="line-radar-checkin-bar"
+              className="rounded-lg border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236]/80 px-2.5 py-2 space-y-1.5"
+            >
+              <div className="text-[10px] font-semibold text-[#4A657A] dark:text-[#9AB5CA]">
+                {t.radar.checkinTitle}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { type: 'passed', label: t.radar.btnPassed },
+                    { type: 'crowded', label: t.radar.btnCrowded },
+                    { type: 'delayed', label: t.radar.btnDelayed },
+                  ] as const
+                ).map((btn) => (
+                  <button
+                    key={btn.type}
+                    type="button"
+                    disabled={checkinBusy !== null}
+                    onClick={() => void handleCheckin(btn.type)}
+                    data-testid={`radar-checkin-${btn.type}`}
+                    className="py-1.5 px-1.5 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] hover:border-[#01A069] dark:hover:border-[#34D399] text-[10px] font-semibold text-[#041626] dark:text-[#EFF6FA] disabled:opacity-60 transition-colors cursor-pointer truncate"
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+              {activeCheckinFeedback && (
+                <div
+                  data-testid="radar-checkin-feedback"
+                  className={`text-[10px] font-medium ${
+                    activeCheckinFeedback === 'sent'
+                      ? 'text-[#018A5B] dark:text-[#34D399]'
+                      : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {activeCheckinFeedback === 'sent'
+                    ? t.radar.feedbackSent
+                    : activeCheckinFeedback === 'cooldown'
+                      ? t.radar.feedbackCooldown
+                      : activeCheckinFeedback === 'unconfigured'
+                        ? t.radar.feedbackUnconfigured
+                        : t.radar.feedbackError}
+                </div>
+              )}
+            </div>
+          )}
+
           {(onViewLineOnMap || orderedStops.length >= 2) && (
             <div
               className={
@@ -720,6 +914,7 @@ export function LineExplorer({
             {orderedStops.map((stop, idx) => {
               const isTerminal = idx === 0 || idx === orderedStops.length - 1;
               const label = resolveStopLabel(stop, lang);
+              const landmark = resolveStopLandmark(stopLandmarks, stop.id, lang);
               const seqNumber = idx + 1;
 
               return (
@@ -739,21 +934,29 @@ export function LineExplorer({
                     }}
                   />
 
-                  <div className="min-w-0 flex-1 flex items-center gap-2">
+                  <div className="min-w-0 flex-1 flex items-start gap-2">
                     <span
                       dir="ltr"
-                      className="text-[11px] font-mono tabular-nums text-[#7C97AE] dark:text-[#6B8BA5] w-5 shrink-0"
+                      className="text-[11px] font-mono tabular-nums text-[#7C97AE] dark:text-[#6B8BA5] w-5 shrink-0 pt-0.5"
                     >
                       {seqNumber}
                     </span>
-                    <BidiText
-                      label={label}
-                      className={`text-xs truncate ${
-                        isTerminal
-                          ? 'font-semibold text-[#041626] dark:text-[#EFF6FA]'
-                          : 'font-normal text-[#2D475D] dark:text-[#C8DBE8]'
-                      }`}
-                    />
+                    <div className="min-w-0 flex-1">
+                      <BidiText
+                        label={label}
+                        className={`block text-xs truncate ${
+                          isTerminal
+                            ? 'font-semibold text-[#041626] dark:text-[#EFF6FA]'
+                            : 'font-normal text-[#2D475D] dark:text-[#C8DBE8]'
+                        }`}
+                      />
+                      {landmark && (
+                        <div className="text-[10px] text-[#526D82] dark:text-[#85A3BC] truncate mt-0.5">
+                          <span className="me-1">{t.explorer.nearLandmarkPrefix}</span>
+                          <BidiText label={landmark.label} />
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -895,6 +1098,7 @@ export function LineExplorer({
               now={now}
               isFavorite
               layoutVariant={layoutVariant}
+              liveCount={liveSignalsByLine?.get(line.number)?.length ?? 0}
               onSelectLine={onSelectLine}
               onViewLineOnMap={onViewLineOnMap}
               onToggleFavorite={onToggleFavorite}
@@ -924,6 +1128,7 @@ export function LineExplorer({
                     now={now}
                     isFavorite
                     layoutVariant={layoutVariant}
+                    liveCount={liveSignalsByLine?.get(line.number)?.length ?? 0}
                     onSelectLine={onSelectLine}
                     onViewLineOnMap={onViewLineOnMap}
                     onToggleFavorite={onToggleFavorite}
@@ -945,6 +1150,7 @@ export function LineExplorer({
                 now={now}
                 isFavorite={false}
                 layoutVariant={layoutVariant}
+                liveCount={liveSignalsByLine?.get(line.number)?.length ?? 0}
                 onSelectLine={onSelectLine}
                 onViewLineOnMap={onViewLineOnMap}
                 onToggleFavorite={onToggleFavorite}

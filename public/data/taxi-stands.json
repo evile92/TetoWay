@@ -1,0 +1,336 @@
+[
+  {
+    "id": "curated-grand-tetouan-main",
+    "type": "both",
+    "name_en": "Tetouan Main Grand Taxi Stand (Av. des FAR / Gare Routière)",
+    "name_ar": "محطة الطاكسي الكبير الرئيسية (قرب المحطة الطرقية)",
+    "lat": 35.58098,
+    "lng": -5.35303,
+    "corridors": [
+      {
+        "hubKey": "martil",
+        "name_en": "Martil",
+        "name_ar": "مرتيل",
+        "fareMinMad": 8,
+        "fareMaxMad": 10,
+        "minutes": 14
+      },
+      {
+        "hubKey": "mdiq",
+        "name_en": "M'diq",
+        "name_ar": "المضيق",
+        "fareMinMad": 10,
+        "fareMaxMad": 12,
+        "minutes": 18
+      },
+      {
+        "hubKey": "fnideq",
+        "name_en": "Fnideq",
+        "name_ar": "الفنيدق",
+        "fareMinMad": 15,
+        "fareMaxMad": 20,
+        "minutes": 35
+      },
+      {
+        "hubKey": "oued_laou",
+        "name_en": "Oued Laou",
+        "name_ar": "واد لاو",
+        "fareMinMad": 20,
+        "fareMaxMad": 25,
+        "minutes": 45
+      },
+      {
+        "hubKey": "ben_karrich",
+        "name_en": "Dar Ben Karrich",
+        "name_ar": "دار بن قريش",
+        "fareMinMad": 6,
+        "fareMaxMad": 8,
+        "minutes": 12
+      },
+      {
+        "hubKey": "ain_lahcen",
+        "name_en": "Ain Lahcen",
+        "name_ar": "عين الحصن",
+        "fareMinMad": 10,
+        "fareMaxMad": 12,
+        "minutes": 20
+      },
+      {
+        "hubKey": "khemis_anjra",
+        "name_en": "Khemis Anjra",
+        "name_ar": "خميس أنجرة",
+        "fareMinMad": 12,
+        "fareMaxMad": 15,
+        "minutes": 25
+      }
+    ]
+  },
+  {
+    "id": "curated-petit-rommana",
+    "type": "petit",
+    "name_en": "Rommana / Avenue Rif Taxi Stand",
+    "name_ar": "موقف طاكسي الرمانة (شارع الريف)",
+    "lat": 35.56549,
+    "lng": -5.39242
+  },
+  {
+    "id": "curated-both-ancienne-gare",
+    "type": "both",
+    "name_en": "Old Railway Station Taxi Stand",
+    "name_ar": "موقف طاكسي المحطة القديمة",
+    "lat": 35.56677,
+    "lng": -5.36653,
+    "corridors": [
+      {
+        "hubKey": "ben_karrich",
+        "name_en": "Dar Ben Karrich",
+        "name_ar": "دار بن قريش",
+        "fareMinMad": 6,
+        "fareMaxMad": 8,
+        "minutes": 12
+      },
+      {
+        "hubKey": "zinate",
+        "name_en": "Zinate",
+        "name_ar": "الزينات",
+        "fareMinMad": 8,
+        "fareMaxMad": 10,
+        "minutes": 18
+      },
+      {
+        "hubKey": "arbaa_beni_hassan",
+        "name_en": "Arbaa Beni Hassan",
+        "name_ar": "أربعاء بني حسان",
+        "fareMinMad": 12,
+        "fareMaxMad": 15,
+        "minutes": 35
+      },
+      {
+        "hubKey": "oued_laou",
+        "name_en": "Oued Laou",
+        "name_ar": "واد لاو",
+        "fareMinMad": 20,
+        "fareMaxMad": 25,
+        "minutes": 45
+      }
+    ]
+  },
+  {
+    "id": "curated-petit-saniat-rmel",
+    "type": "petit",
+    "name_en": "Saniat Rmel Hospital Taxi Stand",
+    "name_ar": "موقف طاكسي مستشفى سانية الرمل",
+    "lat": 35.57408,
+    "lng": -5.34879
+  },
+  {
+    "id": "curated-petit-mhannech",
+    "type": "petit",
+    "name_en": "M'hannech / Faculty of Sciences Taxi Stand",
+    "name_ar": "موقف طاكسي المحنش (كلية العلوم)",
+    "lat": 35.56072,
+    "lng": -5.36197
+  },
+  {
+    "id": "curated-grand-martil",
+    "type": "grand",
+    "name_en": "Martil Grand Taxi Stand",
+    "name_ar": "محطة الطاكسي الكبير مرتيل",
+    "lat": 35.61798,
+    "lng": -5.27519,
+    "corridors": [
+      {
+        "hubKey": "rommana",
+        "name_en": "Tetouan",
+        "name_ar": "تطوان",
+        "fareMinMad": 8,
+        "fareMaxMad": 10,
+        "minutes": 14
+      },
+      {
+        "hubKey": "mdiq",
+        "name_en": "M'diq",
+        "name_ar": "المضيق",
+        "fareMinMad": 7,
+        "fareMaxMad": 9,
+        "minutes": 12
+      },
+      {
+        "hubKey": "fnideq",
+        "name_en": "Fnideq",
+        "name_ar": "الفنيدق",
+        "fareMinMad": 15,
+        "fareMaxMad": 18,
+        "minutes": 30
+      }
+    ]
+  },
+  {
+    "id": "curated-grand-mdiq",
+    "type": "grand",
+    "name_en": "M'diq Grand Taxi Stand",
+    "name_ar": "محطة الطاكسي الكبير المضيق",
+    "lat": 35.68544,
+    "lng": -5.32296,
+    "corridors": [
+      {
+        "hubKey": "rommana",
+        "name_en": "Tetouan",
+        "name_ar": "تطوان",
+        "fareMinMad": 10,
+        "fareMaxMad": 12,
+        "minutes": 18
+      },
+      {
+        "hubKey": "martil",
+        "name_en": "Martil",
+        "name_ar": "مرتيل",
+        "fareMinMad": 7,
+        "fareMaxMad": 9,
+        "minutes": 12
+      },
+      {
+        "hubKey": "fnideq",
+        "name_en": "Fnideq",
+        "name_ar": "الفنيدق",
+        "fareMinMad": 8,
+        "fareMaxMad": 10,
+        "minutes": 18
+      }
+    ]
+  },
+  {
+    "id": "curated-grand-fnideq",
+    "type": "grand",
+    "name_en": "Fnideq Grand Taxi Stand",
+    "name_ar": "محطة الطاكسي الكبير الفنيدق",
+    "lat": 35.84141,
+    "lng": -5.35511,
+    "corridors": [
+      {
+        "hubKey": "rommana",
+        "name_en": "Tetouan",
+        "name_ar": "تطوان",
+        "fareMinMad": 15,
+        "fareMaxMad": 20,
+        "minutes": 35
+      },
+      {
+        "hubKey": "mdiq",
+        "name_en": "M'diq",
+        "name_ar": "المضيق",
+        "fareMinMad": 8,
+        "fareMaxMad": 10,
+        "minutes": 18
+      },
+      {
+        "hubKey": "martil",
+        "name_en": "Martil",
+        "name_ar": "مرتيل",
+        "fareMinMad": 15,
+        "fareMaxMad": 18,
+        "minutes": 30
+      }
+    ]
+  },
+  {
+    "id": "curated-grand-oued-laou",
+    "type": "grand",
+    "name_en": "Oued Laou Grand Taxi Stand",
+    "name_ar": "محطة الطاكسي الكبير واد لاو",
+    "lat": 35.44921,
+    "lng": -5.09164,
+    "corridors": [
+      {
+        "hubKey": "rommana",
+        "name_en": "Tetouan",
+        "name_ar": "تطوان",
+        "fareMinMad": 20,
+        "fareMaxMad": 25,
+        "minutes": 45
+      }
+    ]
+  },
+  {
+    "id": "curated-grand-ben-karrich",
+    "type": "grand",
+    "name_en": "Dar Ben Karrich Grand Taxi Stand",
+    "name_ar": "محطة الطاكسي الكبير دار بن قريش",
+    "lat": 35.50764,
+    "lng": -5.42551,
+    "corridors": [
+      {
+        "hubKey": "ancienne_gare",
+        "name_en": "Tetouan",
+        "name_ar": "تطوان",
+        "fareMinMad": 6,
+        "fareMaxMad": 8,
+        "minutes": 12
+      }
+    ]
+  },
+  {
+    "id": "osm-node-1534867006",
+    "type": "grand",
+    "name_en": "grand taxis",
+    "name_ar": "grand taxis",
+    "lat": 35.561787,
+    "lng": -5.373675
+  },
+  {
+    "id": "osm-node-1687018970",
+    "type": "grand",
+    "name_en": "grand taxi Oued Laou",
+    "name_ar": "سيارات الأجرة الكبرى وادي لو",
+    "lat": 35.569116,
+    "lng": -5.362848
+  },
+  {
+    "id": "osm-node-1857944645",
+    "type": "petit",
+    "name_en": "Taxi Stand",
+    "name_ar": "موقف طاكسي",
+    "lat": 35.568835,
+    "lng": -5.372117
+  },
+  {
+    "id": "osm-node-1857944649",
+    "type": "petit",
+    "name_en": "Taxi Stand",
+    "name_ar": "موقف طاكسي",
+    "lat": 35.568626,
+    "lng": -5.374105
+  },
+  {
+    "id": "osm-node-4026734016",
+    "type": "petit",
+    "name_en": "Taxi Stand",
+    "name_ar": "موقف طاكسي",
+    "lat": 35.571016,
+    "lng": -5.363506
+  },
+  {
+    "id": "osm-node-5216016360",
+    "type": "petit",
+    "name_en": "Taxi Stand",
+    "name_ar": "موقف طاكسي",
+    "lat": 35.682461,
+    "lng": -5.326727
+  },
+  {
+    "id": "osm-node-9972056197",
+    "type": "petit",
+    "name_en": "محطة طاكسيات اتجاه تطوان",
+    "name_ar": "محطة طاكسيات اتجاه تطوان",
+    "lat": 35.614595,
+    "lng": -5.281049
+  },
+  {
+    "id": "osm-way-1190463110",
+    "type": "petit",
+    "name_en": "Taxi Stand",
+    "name_ar": "موقف طاكسي",
+    "lat": 35.561432,
+    "lng": -5.372166
+  }
+]

@@ -31,6 +31,7 @@ import { RideModePanel } from './components/RideModePanel';
 import { TopBar } from './components/TopBar';
 import { TransitMap } from './components/TransitMap';
 import { TripPlanner } from './components/TripPlanner';
+import { useLiveBusRadar } from './hooks/useLiveBusRadar';
 import { useOfflineMap } from './hooks/useOfflineMap';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useRideMode } from './hooks/useRideMode';
@@ -43,6 +44,7 @@ import type {
   DirectionMode,
   GeoPoint,
   Lang,
+  LiveBusSignal,
   MapFocusTarget,
   MapPickMode,
   MapStylePreset,
@@ -50,6 +52,8 @@ import type {
   NormalizedSiteConfig,
   OsmStop,
   SiteConfig,
+  StopLandmarksMap,
+  TaxiStand,
   Theme,
   TripItinerary,
 } from './types/transit';
@@ -72,6 +76,7 @@ const LANG_STORAGE_KEY = 'tetoway-lang';
 const FAVORITES_STORAGE_KEY = 'tetoway-favorites';
 const MAP_STYLE_STORAGE_KEY = 'tetoway-map-style';
 const MAP_3D_STORAGE_KEY = 'tetoway-map-3d';
+const PREFER_FLAT_WALK_STORAGE_KEY = 'tetoway-prefer-flat-walk';
 
 function readInitialTheme(): Theme {
   try {
@@ -131,6 +136,14 @@ function readInitialBuildings3d(): boolean {
   }
 }
 
+function readInitialPreferFlatWalk(): boolean {
+  try {
+    return window.localStorage.getItem(PREFER_FLAT_WALK_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [initialDeepLink] = useState(() => parseDeepLink(window.location.search));
   const initialMode: AppMode = initialDeepLink.mode ?? 'explorer';
@@ -139,6 +152,7 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
   const [mapStyle, setMapStyle] = useState<MapStylePreset>(readInitialMapStyle);
   const [buildings3d, setBuildings3d] = useState<boolean>(readInitialBuildings3d);
+  const [preferFlatWalk, setPreferFlatWalk] = useState<boolean>(readInitialPreferFlatWalk);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
@@ -146,6 +160,8 @@ export function App() {
   const [mode, setMode] = useState<AppMode>(initialMode);
   const [lines, setLines] = useState<BusLine[]>([]);
   const [osmStops, setOsmStops] = useState<OsmStop[]>([]);
+  const [stopLandmarks, setStopLandmarks] = useState<StopLandmarksMap>({});
+  const [taxiStands, setTaxiStands] = useState<TaxiStand[]>([]);
   const [walkGraph, setWalkGraph] = useState<WalkGraph | null>(null);
   const [siteConfig, setSiteConfig] = useState<NormalizedSiteConfig>(DEFAULT_SITE_CONFIG);
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -185,7 +201,11 @@ export function App() {
   const deepLinkHydratedRef = useRef(false);
   const pwa = usePwaInstall();
   const offlineMap = useOfflineMap();
-  const ride = useRideMode(lang);
+  const ride = useRideMode(lang, stopLandmarks, siteConfig.features.live_radar_enabled);
+  const liveRadar = useLiveBusRadar({
+    enabled: siteConfig.features.live_radar_enabled,
+    isOnline,
+  });
   const weather = useTetouanWeather();
 
   const canDismissWithBack =
@@ -265,6 +285,14 @@ export function App() {
   }, [buildings3d]);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(PREFER_FLAT_WALK_STORAGE_KEY, String(preferFlatWalk));
+    } catch {
+      // Ignore storage errors in restricted browsing contexts
+    }
+  }, [preferFlatWalk]);
+
+  useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
@@ -299,12 +327,15 @@ export function App() {
     !isOnline && mapStyle === 'satellite' ? 'default' : mapStyle;
 
   const fetchTransitDataset = useCallback(async () => {
-    const [linesRes, osmRes, loadedWalkGraph, configRes] = await Promise.all([
-      fetch('/data/tetouan-lines.json'),
-      fetch('/data/osm-stops.json'),
-      loadWalkGraph(),
-      fetch('/data/site-config.json').catch(() => null),
-    ]);
+    const [linesRes, osmRes, loadedWalkGraph, configRes, landmarksRes, taxiRes] =
+      await Promise.all([
+        fetch('/data/tetouan-lines.json'),
+        fetch('/data/osm-stops.json'),
+        loadWalkGraph(),
+        fetch('/data/site-config.json').catch(() => null),
+        fetch('/data/stop-landmarks.json').catch(() => null),
+        fetch('/data/taxi-stands.json').catch(() => null),
+      ]);
 
     if (!linesRes.ok) {
       throw new Error(`HTTP ${linesRes.status}`);
@@ -317,7 +348,15 @@ export function App() {
             (await configRes.json().catch(() => null)) as Partial<SiteConfig> | null,
           )
         : DEFAULT_SITE_CONFIG;
-    return { linesJson, osmJson, loadedWalkGraph, loadedConfig };
+    const loadedLandmarks =
+      landmarksRes && landmarksRes.ok
+        ? (((await landmarksRes.json().catch(() => null)) as StopLandmarksMap | null) ?? {})
+        : {};
+    const loadedTaxis =
+      taxiRes && taxiRes.ok
+        ? (((await taxiRes.json().catch(() => null)) as TaxiStand[] | null) ?? [])
+        : [];
+    return { linesJson, osmJson, loadedWalkGraph, loadedConfig, loadedLandmarks, loadedTaxis };
   }, []);
 
   const hydrateDeepLink = useCallback(
@@ -373,9 +412,12 @@ export function App() {
     setLoading(true);
     setLoadError(false);
     try {
-      const { linesJson, osmJson, loadedWalkGraph, loadedConfig } = await fetchTransitDataset();
+      const { linesJson, osmJson, loadedWalkGraph, loadedConfig, loadedLandmarks, loadedTaxis } =
+        await fetchTransitDataset();
       setLines(linesJson);
       setOsmStops(osmJson);
+      setStopLandmarks(loadedLandmarks);
+      setTaxiStands(loadedTaxis);
       setWalkGraph(loadedWalkGraph);
       setSiteConfig(loadedConfig);
       hydrateDeepLink(linesJson, loadedWalkGraph);
@@ -389,15 +431,19 @@ export function App() {
   useEffect(() => {
     let active = true;
     fetchTransitDataset()
-      .then(({ linesJson, osmJson, loadedWalkGraph, loadedConfig }) => {
-        if (!active) return;
-        setLines(linesJson);
-        setOsmStops(osmJson);
-        setWalkGraph(loadedWalkGraph);
-        setSiteConfig(loadedConfig);
-        hydrateDeepLink(linesJson, loadedWalkGraph);
-        setLoading(false);
-      })
+      .then(
+        ({ linesJson, osmJson, loadedWalkGraph, loadedConfig, loadedLandmarks, loadedTaxis }) => {
+          if (!active) return;
+          setLines(linesJson);
+          setOsmStops(osmJson);
+          setStopLandmarks(loadedLandmarks);
+          setTaxiStands(loadedTaxis);
+          setWalkGraph(loadedWalkGraph);
+          setSiteConfig(loadedConfig);
+          hydrateDeepLink(linesJson, loadedWalkGraph);
+          setLoading(false);
+        },
+      )
       .catch(() => {
         if (!active) return;
         setLoadError(true);
@@ -414,14 +460,15 @@ export function App() {
   );
 
   const nearMeResult = useMemo(
-    () => (nearMePoint ? findNearestServedStop(nearMePoint, lines, walkGraph) : null),
-    [nearMePoint, lines, walkGraph],
+    () =>
+      nearMePoint ? findNearestServedStop(nearMePoint, lines, walkGraph, preferFlatWalk) : null,
+    [nearMePoint, lines, walkGraph, preferFlatWalk],
   );
 
   const itineraries = useMemo(() => {
     if (!originPoint || !destinationPoint) return [];
-    return planTripItineraries(originPoint, destinationPoint, lines, walkGraph);
-  }, [originPoint, destinationPoint, lines, walkGraph]);
+    return planTripItineraries(originPoint, destinationPoint, lines, walkGraph, preferFlatWalk);
+  }, [originPoint, destinationPoint, lines, walkGraph, preferFlatWalk]);
 
   const activeItinerary = useMemo(() => {
     if (itineraries.length === 0) return null;
@@ -651,6 +698,32 @@ export function App() {
     [isDesktop, triggerFocus],
   );
 
+  const handleFocusPoint = useCallback(
+    (point: GeoPoint) => {
+      triggerFocus({
+        center: [point.lng, point.lat],
+        zoom: 16,
+      });
+      if (!isDesktop) {
+        setMobileTab('map');
+      }
+    },
+    [isDesktop, triggerFocus],
+  );
+
+  const handleFocusLiveSignal = useCallback(
+    (signal: LiveBusSignal) => {
+      triggerFocus({
+        center: [signal.lng, signal.lat],
+        zoom: 15.5,
+      });
+      if (!isDesktop) {
+        setMobileTab('map');
+      }
+    },
+    [isDesktop, triggerFocus],
+  );
+
   const handleFitSelectedLine = useCallback(() => {
     if (!selectedLine) return;
     const bounds = getBboxForCoordinates(selectedLine.geometry.coordinates);
@@ -688,7 +761,7 @@ export function App() {
         if (!isDesktop) {
           setMobileTab('planner');
         }
-        const res = findNearestServedStop(point, lines, walkGraph);
+        const res = findNearestServedStop(point, lines, walkGraph, preferFlatWalk);
         if (res) {
           const bounds = getNearMeFocusBounds(res);
           if (bounds) triggerFocus({ bounds });
@@ -710,6 +783,7 @@ export function App() {
       isDesktop,
       lines,
       walkGraph,
+      preferFlatWalk,
       handleSetTripPointFromStop,
       triggerFocus,
       lang,
@@ -826,6 +900,11 @@ export function App() {
         onToggleSound={ride.toggleSound}
         onToggleFollowGps={handleToggleRideFollow}
         onTestAlert={ride.testAlert}
+        stopLandmarks={stopLandmarks}
+        radarEnabled={siteConfig.features.live_radar_enabled}
+        shareRadar={ride.shareRadar}
+        radarStatus={ride.radarStatus}
+        onToggleShareRadar={ride.toggleShareRadar}
       />
     ) : mode === 'planner' && siteConfig.features.trip_planner_enabled ? (
       <TripPlanner
@@ -839,7 +918,7 @@ export function App() {
           setNearMePoint(pt);
           if (pt) {
             trackEvent({ event_type: 'near_me', lang });
-            const res = findNearestServedStop(pt, lines, walkGraph);
+            const res = findNearestServedStop(pt, lines, walkGraph, preferFlatWalk);
             if (res) {
               const bounds = getNearMeFocusBounds(res);
               if (bounds) triggerFocus({ bounds });
@@ -865,6 +944,13 @@ export function App() {
         onOpenLine={(line) => handleSelectLine(line)}
         onStartRideItinerary={handleStartRideItinerary}
         onViewItineraryOnMap={!isDesktop ? () => setMobileTab('map') : undefined}
+        weather={weather}
+        stopLandmarks={stopLandmarks}
+        taxiStands={taxiStands}
+        walkGraph={walkGraph}
+        preferFlatWalk={preferFlatWalk}
+        onTogglePreferFlatWalk={() => setPreferFlatWalk((prev) => !prev)}
+        onFocusPoint={handleFocusPoint}
       />
     ) : (
       <LineExplorer
@@ -884,6 +970,12 @@ export function App() {
         onAutoFocusHandled={() => setAutoFocusLineSearch(false)}
         showPageHeader={!isDesktop && mobileTab === 'lines'}
         layoutVariant={isDesktop ? 'desktop' : 'mobile'}
+        weather={weather}
+        stopLandmarks={stopLandmarks}
+        radarEnabled={siteConfig.features.live_radar_enabled}
+        liveSignalsByLine={liveRadar.signalsByLine}
+        onSubmitCheckin={liveRadar.submitCheckin}
+        onFocusLiveSignal={handleFocusLiveSignal}
       />
     );
 
@@ -1246,6 +1338,7 @@ export function App() {
           rideProgress={ride.progress}
           rideGpsPosition={ride.gpsPosition}
           rideFollowGps={ride.followGps}
+          liveSignals={liveRadar.signals}
           focusTarget={focusTarget}
           onSelectLine={(line) => handleSelectLine(line)}
           onSetOriginFromStop={(pt) => handleSetTripPointFromStop('origin', pt)}

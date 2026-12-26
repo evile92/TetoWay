@@ -19,6 +19,7 @@ import type {
   DirectionMode,
   GeoPoint,
   Lang,
+  LiveBusSignal,
   MapFocusTarget,
   MapPickMode,
   MapStylePreset,
@@ -30,9 +31,14 @@ import type {
   Theme,
   TripItinerary,
 } from '../types/transit';
+import { getSignalAgeMinutes } from '../utils/liveBusRadar';
 import { registerOfflinePmtilesProtocol } from '../utils/offlineMapCache';
 import { buildTetouanMapStyle } from '../utils/offlineMapStyle';
-import { getContrastTextColor, getLinesServingPoint } from '../utils/transitGeo';
+import {
+  getContrastTextColor,
+  getLinesServingPoint,
+  haversineMeters,
+} from '../utils/transitGeo';
 
 setWorkerUrl(maplibreWorkerUrl);
 registerOfflinePmtilesProtocol(addProtocol);
@@ -76,6 +82,7 @@ interface TransitMapProps {
   rideProgress?: RideProgress | null;
   rideGpsPosition?: RideGpsPosition | null;
   rideFollowGps?: boolean;
+  liveSignals?: LiveBusSignal[];
   focusTarget: MapFocusTarget | null;
   onSelectLine: (line: BusLine) => void;
   onSetOriginFromStop: (point: GeoPoint) => void;
@@ -454,6 +461,7 @@ export function TransitMap({
   rideProgress = null,
   rideGpsPosition = null,
   rideFollowGps = false,
+  liveSignals = [],
   focusTarget,
   onSelectLine,
   onSetOriginFromStop,
@@ -464,6 +472,7 @@ export function TransitMap({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
+  const radarMarkersRef = useRef<Marker[]>([]);
   const liveGpsMarkerRef = useRef<Marker | null>(null);
   const liveGpsImgRef = useRef<HTMLImageElement | null>(null);
   const prevLiveLngRef = useRef<number | null>(null);
@@ -1327,6 +1336,140 @@ export function TransitMap({
       });
     }
   }, [styleRevision, rideLeg, rideGpsPosition, rideFollowGps]);
+
+  // Dedicated community live bus radar markers layer (isolated so polling never resets stop markers)
+  useEffect(() => {
+    const map = mapRef.current;
+    radarMarkersRef.current.forEach((m) => m.remove());
+    radarMarkersRef.current = [];
+    if (!map || styleRevision === 0 || liveSignals.length === 0) return;
+
+    const activeNumbers = rideLeg
+      ? new Set([rideLeg.line.number])
+      : mode === 'explorer' && selectedLine
+        ? new Set([selectedLine.number])
+        : mode === 'planner' && activeItinerary
+          ? new Set(activeItinerary.legs.map((leg) => leg.line.number))
+          : null;
+
+    const visibleSignals = liveSignals.filter((sig) => {
+      if (activeNumbers && !activeNumbers.has(sig.line_number)) return false;
+      if (
+        rideLeg &&
+        rideGpsPosition &&
+        haversineMeters(sig.lng, sig.lat, rideGpsPosition.lng, rideGpsPosition.lat) < 60
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const t = TRANSLATIONS[lang];
+    const dir = getDir(lang);
+    const nowMs = Date.now();
+
+    for (const sig of visibleSignals) {
+      const matchedLine = lines.find((l) => l.number === sig.line_number);
+      const color = matchedLine?.color ?? '#01A069';
+      const fg = getContrastTextColor(color);
+      const ageMins = getSignalAgeMinutes(sig.updated_at, nowMs);
+
+      const wrapper = document.createElement('button');
+      wrapper.type = 'button';
+      wrapper.dataset.testid = `radar-bus-marker-${sig.line_number}`;
+      wrapper.className =
+        'group relative flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer focus:outline-none';
+      wrapper.style.zIndex = '15';
+
+      const halo = document.createElement('span');
+      halo.className = 'animate-ping absolute inline-flex w-7 h-7 rounded-full opacity-50';
+      halo.style.backgroundColor = color;
+
+      const pill = document.createElement('span');
+      pill.setAttribute('dir', 'ltr');
+      pill.className =
+        'relative inline-flex items-center justify-center min-w-[26px] h-[22px] px-1.5 rounded-full border-2 border-white dark:border-[#081828] shadow-md text-[10px] font-bold tabular-nums transition-transform duration-150 group-hover:scale-110';
+      pill.style.backgroundColor = color;
+      pill.style.color = fg;
+      pill.textContent = sig.line_number;
+
+      wrapper.appendChild(halo);
+      wrapper.appendChild(pill);
+
+      const popupEl = document.createElement('div');
+      popupEl.setAttribute('dir', dir);
+      popupEl.className = 'space-y-1 min-w-[160px] text-xs';
+
+      const header = document.createElement('div');
+      header.className = 'flex items-center justify-between gap-2';
+
+      const badge = document.createElement('span');
+      badge.setAttribute('dir', 'ltr');
+      badge.className =
+        'inline-flex items-center justify-center px-2 py-0.5 rounded text-[11px] font-bold tabular-nums';
+      badge.style.backgroundColor = color;
+      badge.style.color = fg;
+      badge.textContent = sig.line_number;
+
+      const ageBadge = document.createElement('span');
+      ageBadge.className = 'text-[10px] font-medium text-[#526D82] dark:text-[#85A3BC] tabular-nums';
+      ageBadge.textContent =
+        ageMins === 0 ? t.radar.justNow : `${ageMins} ${t.radar.minsAgoSuffix}`;
+
+      header.appendChild(badge);
+      header.appendChild(ageBadge);
+      popupEl.appendChild(header);
+
+      const typeRow = document.createElement('div');
+      typeRow.className = 'text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA]';
+      const typeLabel =
+        sig.signal_type === 'live_ride'
+          ? t.radar.typeLiveRider
+          : sig.signal_type === 'passed'
+            ? t.radar.typePassed
+            : sig.signal_type === 'crowded'
+              ? t.radar.typeCrowded
+              : t.radar.typeDelayed;
+      const dirLabel =
+        sig.direction === 'outbound' ? t.explorer.outbound : t.explorer.inbound;
+      typeRow.textContent = `${typeLabel} · ${dirLabel}`;
+      popupEl.appendChild(typeRow);
+
+      if (sig.stop_name) {
+        const stopRow = document.createElement('div');
+        stopRow.className = 'text-[10px] text-[#526D82] dark:text-[#85A3BC] truncate';
+        stopRow.textContent = sig.stop_name;
+        popupEl.appendChild(stopRow);
+      }
+
+      const metaRow = document.createElement('div');
+      metaRow.className = 'text-[10px] text-[#018A5B] dark:text-[#34D399] font-medium pt-0.5';
+      metaRow.textContent = t.radar.communityBadge;
+      popupEl.appendChild(metaRow);
+
+      const popup = new Popup({ offset: 16, closeButton: true }).setDOMContent(popupEl);
+      const marker = new Marker({ element: wrapper, anchor: 'center' })
+        .setLngLat([sig.lng, sig.lat])
+        .setPopup(popup)
+        .addTo(map);
+      radarMarkersRef.current.push(marker);
+    }
+
+    return () => {
+      radarMarkersRef.current.forEach((m) => m.remove());
+      radarMarkersRef.current = [];
+    };
+  }, [
+    styleRevision,
+    liveSignals,
+    lines,
+    mode,
+    selectedLine,
+    activeItinerary,
+    rideLeg,
+    rideGpsPosition,
+    lang,
+  ]);
 
   // Handle imperative focus / flyTo / fitBounds requests
   useEffect(() => {

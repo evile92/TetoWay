@@ -71,7 +71,8 @@
     "serviceStarts": "Starts",
     "lastBusIn": "Last bus in",
     "lastBusNow": "Last bus departing now",
-    "estimatedDisclaimer": "Approximate fares & schedules (Issal 2026)."
+    "estimatedDisclaimer": "Approximate fares & schedules (Issal 2026).",
+    "nearLandmarkPrefix": "Near"
   },
   "map": {
     "stopPopupSequence": "Stop",
@@ -149,7 +150,9 @@
     "savedPlaceCancel": "Cancel",
     "savedPlaceGpsLabel": "My GPS location",
     "popularDestinationsTitle": "Popular destinations",
-    "viewOnMap": "View on map"
+    "viewOnMap": "View on map",
+    "preferFlatWalkLabel": "Avoid stairs & steep hills",
+    "stairsBadge": "Stairs"
   },
   "editor": {
     "bannerTitle": "Admin Control Panel",
@@ -392,7 +395,9 @@
     "voiceArrivingPrefix": "Alight now at",
     "voiceTransferPrefix": "Alight now to transfer at",
     "voicePassedText": "Warning. You may have passed your stop.",
-    "voiceTestText": "Ride Mode alerts are active."
+    "voiceTestText": "Ride Mode alerts are active.",
+    "voiceNearPrefix": "near",
+    "conductorCardBtn": "Conductor card"
   },
   "more": {
     "title": "Settings & More",
@@ -400,5 +405,74 @@
     "language": "Language",
     "mapLayers": "Map & Offline",
     "support": "Feedback & Info"
+  },
+  "context": {
+    "friday_prayer": {
+      "title": "Friday prayer window",
+      "desc": "Bus frequency may briefly slow down between 12:20 and 14:30."
+    },
+    "ramadan_iftar": {
+      "title": "Near Iftar (Ramadan)",
+      "desc": "Most lines pause briefly around sunset for Iftar."
+    },
+    "rain_delay": {
+      "title": "Rainy weather",
+      "desc": "Allow extra waiting and travel time due to wet roads."
+    },
+    "student_peak": {
+      "title": "University peak hour",
+      "desc": "Campus corridors may be crowded — leave 10–15 min early."
+    },
+    "summer_coastal": {
+      "title": "Summer coastal traffic",
+      "desc": "Heavy beach traffic can slow coastal lines."
+    }
+  },
+  "conductorCard": {
+    "modalTitle": "Conductor Card",
+    "modalSubtitle": "Show this screen to the bus conductor",
+    "tellConductorPrompt": "Please let me know at this stop:",
+    "nearPrefix": "Near",
+    "exactFareLabel": "Exact fare",
+    "prepareChangeHint": "Keep coins ready when boarding"
+  },
+  "taxi": {
+    "compareTitle": "Compare with Taxi",
+    "approxDisclaimer": "Approx. estimates",
+    "petitTitle": "Petit Taxi (Blue)",
+    "grandTitle": "Grand Taxi",
+    "nightTariffBadge": "Night +50%",
+    "dayTariffBadge": "Day meter",
+    "perPerson3": "each if 3",
+    "perSeat": "per seat",
+    "nearestStandPrefix": "From",
+    "locateStandBtn": "Map",
+    "offHoursTitle": "Buses off-hours right now",
+    "offHoursNearestTaxi": "Nearest taxi stand",
+    "walkAwaySuffix": "walk"
+  },
+  "radar": {
+    "liveBadge": "Live",
+    "shareToggleTitle": "Share bus location anonymously",
+    "shareToggleDesc": "Helps waiting riders spot this bus live",
+    "statusSharing": "Sharing live anonymously",
+    "statusWaitingRoute": "Waiting for GPS lock on route",
+    "statusError": "Unable to reach live radar right now",
+    "checkinTitle": "At the stop? Report bus:",
+    "btnPassed": "Passed now",
+    "btnCrowded": "Crowded",
+    "btnDelayed": "Delayed",
+    "feedbackSent": "Report shared — thank you!",
+    "feedbackCooldown": "Please wait a moment before reporting again.",
+    "feedbackUnconfigured": "Live radar activates on the live site.",
+    "feedbackError": "Could not send report. Try again.",
+    "typeLiveRider": "Live rider",
+    "typePassed": "Just passed",
+    "typeCrowded": "Crowded",
+    "typeDelayed": "Delayed",
+    "justNow": "Just now",
+    "minsAgoSuffix": "min ago",
+    "viewOnMap": "Map",
+    "communityBadge": "Community report"
   }
 }

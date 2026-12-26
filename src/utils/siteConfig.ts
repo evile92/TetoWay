@@ -23,6 +23,7 @@ export const DEFAULT_SITE_CONFIG: NormalizedSiteConfig = {
     report_issue_enabled: true,
     ride_mode_enabled: true,
     trip_planner_enabled: true,
+    live_radar_enabled: true,
   },
 };
 
@@ -99,6 +100,10 @@ export function normalizeSiteConfig(
         typeof features?.trip_planner_enabled === 'boolean'
           ? features.trip_planner_enabled
           : DEFAULT_SITE_CONFIG.features.trip_planner_enabled,
+      live_radar_enabled:
+        typeof features?.live_radar_enabled === 'boolean'
+          ? features.live_radar_enabled
+          : DEFAULT_SITE_CONFIG.features.live_radar_enabled,
     },
   };
 }

@@ -282,6 +282,11 @@ export function AdminSiteSettingsTab({
       label: setCopy.featTripPlanner,
       desc: setCopy.featTripPlannerDesc,
     },
+    {
+      key: 'live_radar_enabled',
+      label: setCopy.featLiveRadar,
+      desc: setCopy.featLiveRadarDesc,
+    },
   ];
 
   return (
