@@ -451,6 +451,9 @@
     "locateStandBtn": "الخريطة",
     "offHoursTitle": "الحافلات متوقفة حالياً",
     "offHoursNearestTaxi": "أقرب موقف طاكسي",
+    "offHoursDestinationStand": "محطة الطاكسي لوجهتك",
+    "grandStandBadge": "طاكسي كبير",
+    "petitStandBadge": "طاكسي صغير",
     "walkAwaySuffix": "مشياً"
   },
   "radar": {

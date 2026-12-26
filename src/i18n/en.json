@@ -451,6 +451,9 @@
     "locateStandBtn": "Map",
     "offHoursTitle": "Buses off-hours right now",
     "offHoursNearestTaxi": "Nearest taxi stand",
+    "offHoursDestinationStand": "Grand Taxi for your trip",
+    "grandStandBadge": "Grand Taxi",
+    "petitStandBadge": "Petit Taxi",
     "walkAwaySuffix": "walk"
   },
   "radar": {

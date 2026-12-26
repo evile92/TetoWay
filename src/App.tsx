@@ -44,6 +44,7 @@ import type {
   BusLine,
   BusStop,
   DirectionMode,
+  FocusedTaxiStand,
   GeoPoint,
   Lang,
   LiveBusSignal,
@@ -199,6 +200,7 @@ export function App() {
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true,
   );
   const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
+  const [focusedTaxiStand, setFocusedTaxiStand] = useState<FocusedTaxiStand | null>(null);
   const focusSeqRef = useRef(1);
   const deepLinkHydratedRef = useRef(false);
   const pwa = usePwaInstall();
@@ -507,6 +509,7 @@ export function App() {
         setSelectedLineId(null);
         return;
       }
+      setFocusedTaxiStand(null);
       setSelectedLineId(line.id);
       setDirection('outbound');
       trackEvent({ event_type: 'line_view', lang, line_number: line.number });
@@ -700,11 +703,13 @@ export function App() {
     [isDesktop, triggerFocus],
   );
 
-  const handleFocusPoint = useCallback(
-    (point: GeoPoint) => {
+  const handleFocusTaxiStand = useCallback(
+    (payload: Omit<FocusedTaxiStand, 'seq'>) => {
+      focusSeqRef.current += 1;
+      setFocusedTaxiStand({ ...payload, seq: focusSeqRef.current });
       triggerFocus({
-        center: [point.lng, point.lat],
-        zoom: 16,
+        center: [payload.stand.lng, payload.stand.lat],
+        zoom: 16.5,
       });
       if (!isDesktop) {
         setMobileTab('map');
@@ -734,6 +739,7 @@ export function App() {
 
   const handleResetMapView = useCallback(() => {
     setSelectedLineId(null);
+    setFocusedTaxiStand(null);
     triggerFocus({ center: TETOUAN_CENTER, zoom: 12.5 });
   }, [triggerFocus]);
 
@@ -814,6 +820,7 @@ export function App() {
     (itinerary: TripItinerary) => {
       if (!siteConfig.features.ride_mode_enabled) return;
       setPickMode('none');
+      setFocusedTaxiStand(null);
       ride.startFromItinerary(itinerary);
       const firstLeg = itinerary.legs[0];
       trackEvent({ event_type: 'ride_start', lang, line_number: firstLeg?.line.number });
@@ -833,6 +840,7 @@ export function App() {
     (line: BusLine, dirMode: DirectionMode) => {
       if (!siteConfig.features.ride_mode_enabled) return;
       setPickMode('none');
+      setFocusedTaxiStand(null);
       ride.startFromLine(line, dirMode);
       trackEvent({ event_type: 'ride_start', lang, line_number: line.number });
       const bounds = getBboxForCoordinates(line.geometry.coordinates);
@@ -919,7 +927,9 @@ export function App() {
         nearMeResult={nearMeResult}
         onSetNearMePoint={(pt) => {
           setNearMePoint(pt);
-          if (pt) {
+          if (!pt) {
+            setFocusedTaxiStand(null);
+          } else {
             trackEvent({ event_type: 'near_me', lang });
             const res = findNearestServedStop(pt, lines, walkGraph, preferFlatWalk);
             if (res) {
@@ -934,10 +944,12 @@ export function App() {
         onSetOriginPoint={(pt) => {
           setOriginPoint(pt);
           setSelectedItineraryIndex(0);
+          setFocusedTaxiStand(null);
         }}
         onSetDestinationPoint={(pt) => {
           setDestinationPoint(pt);
           setSelectedItineraryIndex(0);
+          setFocusedTaxiStand(null);
         }}
         itineraries={itineraries}
         selectedItineraryIndex={selectedItineraryIndex}
@@ -953,7 +965,7 @@ export function App() {
         walkGraph={walkGraph}
         preferFlatWalk={preferFlatWalk}
         onTogglePreferFlatWalk={() => setPreferFlatWalk((prev) => !prev)}
-        onFocusPoint={handleFocusPoint}
+        onFocusTaxiStand={handleFocusTaxiStand}
       />
     ) : (
       <LineExplorer
@@ -1354,6 +1366,7 @@ export function App() {
           rideGpsPosition={ride.gpsPosition}
           rideFollowGps={ride.followGps}
           liveSignals={liveRadar.signals}
+          focusedTaxiStand={focusedTaxiStand}
           focusTarget={focusTarget}
           onSelectLine={(line) => handleSelectLine(line)}
           onSetOriginFromStop={(pt) => handleSetTripPointFromStop('origin', pt)}

@@ -269,6 +269,15 @@ export interface TaxiStand {
   corridors?: GrandTaxiCorridor[];
 }
 
+export interface FocusedTaxiStand {
+  stand: TaxiStand;
+  distanceMeters?: number;
+  walkingMinutes?: number;
+  fareMinMad?: number;
+  fareMaxMad?: number;
+  seq: number;
+}
+
 export type LiveBusSignalType = 'live_ride' | 'passed' | 'crowded' | 'delayed';
 
 export interface LiveBusSignal {

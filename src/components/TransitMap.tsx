@@ -17,6 +17,7 @@ import type {
   BusLine,
   BusStop,
   DirectionMode,
+  FocusedTaxiStand,
   GeoPoint,
   Lang,
   LiveBusSignal,
@@ -83,6 +84,7 @@ interface TransitMapProps {
   rideGpsPosition?: RideGpsPosition | null;
   rideFollowGps?: boolean;
   liveSignals?: LiveBusSignal[];
+  focusedTaxiStand?: FocusedTaxiStand | null;
   focusTarget: MapFocusTarget | null;
   onSelectLine: (line: BusLine) => void;
   onSetOriginFromStop: (point: GeoPoint) => void;
@@ -462,6 +464,7 @@ export function TransitMap({
   rideGpsPosition = null,
   rideFollowGps = false,
   liveSignals = [],
+  focusedTaxiStand = null,
   focusTarget,
   onSelectLine,
   onSetOriginFromStop,
@@ -473,6 +476,8 @@ export function TransitMap({
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
   const radarMarkersRef = useRef<Marker[]>([]);
+  const taxiMarkerRef = useRef<Marker | null>(null);
+  const lastOpenedTaxiSeqRef = useRef<number>(0);
   const liveGpsMarkerRef = useRef<Marker | null>(null);
   const liveGpsImgRef = useRef<HTMLImageElement | null>(null);
   const prevLiveLngRef = useRef<number | null>(null);
@@ -1535,6 +1540,204 @@ export function TransitMap({
     rideGpsPosition,
     lang,
   ]);
+
+  // Render focused Taxi Stand pin with auto-opened compact popup
+  useEffect(() => {
+    const map = mapRef.current;
+    const prevMarker = taxiMarkerRef.current;
+    const wasOpen = Boolean(prevMarker?.getPopup()?.isOpen());
+    if (prevMarker) {
+      prevMarker.remove();
+      taxiMarkerRef.current = null;
+    }
+
+    if (!map || styleRevision === 0 || !focusedTaxiStand) return;
+
+    const t = TRANSLATIONS[lang];
+    const dir = getDir(lang);
+    const { stand, distanceMeters, walkingMinutes, fareMinMad, fareMaxMad } = focusedTaxiStand;
+    const isPetit = stand.type === 'petit';
+    const accent = isPetit ? '#0284C7' : '#D97706';
+    const standName = lang === 'ar' ? stand.name_ar : stand.name_en;
+    const noteText =
+      lang === 'ar' ? stand.note_ar || stand.note_en : stand.note_en || stand.note_ar;
+
+    const wrapper = document.createElement('button');
+    wrapper.type = 'button';
+    wrapper.dataset.testid = 'taxi-stand-pin';
+    wrapper.setAttribute('aria-label', standName);
+    wrapper.className =
+      'group relative flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer focus:outline-none';
+    wrapper.style.zIndex = '18';
+
+    // Inner span owns hover scale so MapLibre's inline transform stays untouched
+    const inner = document.createElement('span');
+    inner.className =
+      'relative flex flex-col items-center select-none transition-transform duration-150 group-hover:scale-110';
+
+    const halo = document.createElement('span');
+    halo.className = 'absolute top-0 w-10 h-10 rounded-full opacity-45 animate-ping';
+    halo.style.backgroundColor = accent;
+    inner.appendChild(halo);
+
+    const badgeCircle = document.createElement('span');
+    badgeCircle.className =
+      'relative w-[38px] h-[38px] rounded-full border-2 border-white dark:border-[#081828] shadow-md flex items-center justify-center text-white';
+    badgeCircle.style.backgroundColor = accent;
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', '19');
+    svg.setAttribute('height', '19');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.9');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const pRoof = document.createElementNS(svgNS, 'path');
+    pRoof.setAttribute('d', 'M9 4h6l1 3H8l1-3Z');
+    svg.appendChild(pRoof);
+
+    const pBody = document.createElementNS(svgNS, 'path');
+    pBody.setAttribute(
+      'd',
+      'M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H7c-.6 0-1.1.4-1.4.9L4.1 10.7C3.4 11.3 3 12.1 3 13v3c0 .6.4 1 1 1h2',
+    );
+    svg.appendChild(pBody);
+
+    const cLeft = document.createElementNS(svgNS, 'circle');
+    cLeft.setAttribute('cx', '7.5');
+    cLeft.setAttribute('cy', '17');
+    cLeft.setAttribute('r', '2');
+    svg.appendChild(cLeft);
+
+    const pAxle = document.createElementNS(svgNS, 'path');
+    pAxle.setAttribute('d', 'M9.5 17h5');
+    svg.appendChild(pAxle);
+
+    const cRight = document.createElementNS(svgNS, 'circle');
+    cRight.setAttribute('cx', '16.5');
+    cRight.setAttribute('cy', '17');
+    cRight.setAttribute('r', '2');
+    svg.appendChild(cRight);
+
+    badgeCircle.appendChild(svg);
+    inner.appendChild(badgeCircle);
+
+    const tip = document.createElement('span');
+    tip.className =
+      'w-0 h-0 border-l-[6px] border-r-[6px] border-t-[8px] border-l-transparent border-r-transparent -mt-0.5';
+    tip.style.borderTopColor = accent;
+    inner.appendChild(tip);
+
+    wrapper.appendChild(inner);
+
+    const popupEl = document.createElement('div');
+    popupEl.setAttribute('dir', dir);
+    popupEl.dataset.testid = 'taxi-stand-popup';
+    popupEl.className = 'min-w-[205px] max-w-[265px] space-y-1.5';
+
+    // Physical right padding clears MapLibre's top-right close button in both LTR & RTL
+    const header = document.createElement('div');
+    header.className = 'space-y-1 pr-6';
+
+    const typePill = document.createElement('span');
+    typePill.className =
+      'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold text-white leading-tight';
+    typePill.style.backgroundColor = accent;
+    typePill.textContent = isPetit ? t.taxi.petitStandBadge : t.taxi.grandStandBadge;
+    header.appendChild(typePill);
+
+    const titleEl = document.createElement('p');
+    titleEl.className = 'text-[12px] font-bold leading-snug text-[#041626] dark:text-[#EFF6FA]';
+    titleEl.textContent = standName;
+    header.appendChild(titleEl);
+    popupEl.appendChild(header);
+
+    const hasWalk = distanceMeters != null && walkingMinutes != null;
+    const hasFare = fareMinMad != null && fareMaxMad != null;
+    if (hasWalk || hasFare) {
+      const metaRow = document.createElement('div');
+      metaRow.className =
+        'pt-1.5 border-t border-[#E6EFF5] dark:border-[#152D44] flex flex-wrap items-center justify-between gap-2 text-[10.5px]';
+
+      if (hasWalk) {
+        const walkSpan = document.createElement('span');
+        walkSpan.className =
+          'inline-flex items-center gap-1 font-medium text-[#4A657A] dark:text-[#9AB5CA] tabular-nums';
+
+        const distBdi = document.createElement('bdi');
+        distBdi.setAttribute('dir', 'ltr');
+        distBdi.textContent = String(distanceMeters);
+        walkSpan.appendChild(distBdi);
+        walkSpan.appendChild(document.createTextNode(` ${t.planner.metersUnit} · `));
+
+        const minBdi = document.createElement('bdi');
+        minBdi.setAttribute('dir', 'ltr');
+        minBdi.textContent = String(walkingMinutes);
+        walkSpan.appendChild(minBdi);
+        walkSpan.appendChild(
+          document.createTextNode(` ${t.explorer.minutesUnit} ${t.taxi.walkAwaySuffix}`),
+        );
+        metaRow.appendChild(walkSpan);
+      }
+
+      if (hasFare) {
+        const fareSpan = document.createElement('span');
+        fareSpan.className = isPetit
+          ? 'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold tabular-nums bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200'
+          : 'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold tabular-nums bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200';
+        const fareBdi = document.createElement('bdi');
+        fareBdi.setAttribute('dir', 'ltr');
+        fareBdi.textContent = `${fareMinMad}–${fareMaxMad}`;
+        fareSpan.appendChild(fareBdi);
+        fareSpan.appendChild(
+          document.createTextNode(` ${t.explorer.currency} / ${t.taxi.perSeat}`),
+        );
+        metaRow.appendChild(fareSpan);
+      }
+
+      popupEl.appendChild(metaRow);
+    }
+
+    if (noteText) {
+      const noteEl = document.createElement('div');
+      noteEl.className =
+        'rounded-md border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/45 px-2 py-1 text-[10px] leading-snug text-amber-900 dark:text-amber-200';
+      noteEl.textContent = noteText;
+      popupEl.appendChild(noteEl);
+    }
+
+    const popup = new Popup({
+      offset: [0, -44],
+      closeButton: true,
+      className: 'tetoway-radar-popup',
+      maxWidth: '285px',
+    }).setDOMContent(popupEl);
+
+    const marker = new Marker({ element: wrapper, anchor: 'bottom' })
+      .setLngLat([stand.lng, stand.lat])
+      .setPopup(popup)
+      .addTo(map);
+    taxiMarkerRef.current = marker;
+
+    if (focusedTaxiStand.seq !== lastOpenedTaxiSeqRef.current || wasOpen) {
+      lastOpenedTaxiSeqRef.current = focusedTaxiStand.seq;
+      if (!popup.isOpen()) {
+        marker.togglePopup();
+      }
+    }
+
+    return () => {
+      marker.remove();
+      if (taxiMarkerRef.current === marker) {
+        taxiMarkerRef.current = null;
+      }
+    };
+  }, [styleRevision, focusedTaxiStand, lang]);
 
   // Handle imperative focus / flyTo / fitBounds requests
   useEffect(() => {

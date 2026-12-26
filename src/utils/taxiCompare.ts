@@ -14,6 +14,14 @@ export interface NearestTaxiStandResult {
   walkingMinutes: number;
 }
 
+export interface OffHoursTaxiStandResult extends NearestTaxiStandResult {
+  isDestinationMatched: boolean;
+  fareMinMad?: number;
+  fareMaxMad?: number;
+  noteEn?: string;
+  noteAr?: string;
+}
+
 export interface PetitTaxiEstimate {
   minMad: number;
   maxMad: number;
@@ -222,6 +230,52 @@ function findMatchingGrandTaxiStand(
 }
 
 /**
+ * Pick an off-hours taxi alternative relevant to a specific trip itinerary:
+ * - Regional/longer trips match the exact Grand Taxi corridor terminal for the destination.
+ * - Urban or unmatched trips fall back only to Petit Taxi stands (never a wrong-city terminal).
+ */
+export function findOffHoursTaxiForItinerary(
+  itinerary: TripItinerary,
+  stands: TaxiStand[],
+  walkGraph?: WalkGraph | null,
+): OffHoursTaxiStandResult | null {
+  if (stands.length === 0) return null;
+
+  const hasRegionalLeg = itinerary.legs.some((leg) => leg.line.category === 'regional');
+  if (hasRegionalLeg || itinerary.totalDistanceMeters > GRAND_MIN_TRIP_METERS) {
+    const matched = findMatchingGrandTaxiStand(itinerary, stands, walkGraph, 3500);
+    if (matched) {
+      return {
+        stand: matched.stand,
+        distanceMeters: matched.distanceMeters,
+        walkingMinutes: matched.walkingMinutes,
+        isDestinationMatched: true,
+        fareMinMad: matched.corridor.fareMinMad,
+        fareMaxMad: matched.corridor.fareMaxMad,
+        noteEn: matched.stand.note_en,
+        noteAr: matched.stand.note_ar,
+      };
+    }
+  }
+
+  const nearestPetit = findNearestTaxiStand(
+    itinerary.originPoint,
+    stands,
+    walkGraph,
+    'petit',
+    1800,
+  );
+  if (nearestPetit) {
+    return {
+      ...nearestPetit,
+      isDestinationMatched: false,
+    };
+  }
+
+  return null;
+}
+
+/**
  * Compute approximate offline Petit Taxi (urban blue taxi) and/or Grand Taxi estimates
  * alongside a planned bus itinerary for realistic Moroccan comparison.
  */
@@ -292,9 +346,12 @@ export function computeTaxiComparison(
         noteAr: matched.stand.note_ar,
       };
     } else {
+      const uncorridoredGrandStands = stands.filter(
+        (s) => !s.corridors || s.corridors.length === 0,
+      );
       const nearestGrand = findNearestTaxiStand(
         itinerary.originPoint,
-        stands,
+        uncorridoredGrandStands,
         walkGraph,
         'grand',
         2500,
