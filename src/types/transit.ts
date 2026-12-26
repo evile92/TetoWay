@@ -18,7 +18,8 @@ export type MapPickMode =
   | 'none'
   | 'near_me'
   | 'trip_origin'
-  | 'trip_destination';
+  | 'trip_destination'
+  | 'reach_origin';
 
 export type SheetSnap = 'collapsed' | 'half' | 'expanded';
 
@@ -278,4 +279,25 @@ export interface LiveBusSignal {
   lng: number;
   stop_name: string | null;
   updated_at: string;
+}
+
+export type ReachMode = 'time' | 'budget';
+
+export interface ReachableStopEntry {
+  stop: BusStop;
+  minMinutes: number;
+  minFareMad: number;
+  viaLine: BusLine;
+  isTransfer: boolean;
+  transferLine?: BusLine;
+}
+
+export interface ReachMapResult {
+  originPoint: GeoPoint;
+  mode: ReachMode;
+  threshold: number;
+  reachableStops: ReachableStopEntry[];
+  reachableHubs: ReachableStopEntry[];
+  reachableLineCount: number;
+  zoneGeoJson: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
 }

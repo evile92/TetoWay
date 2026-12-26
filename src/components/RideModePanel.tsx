@@ -31,7 +31,9 @@ import type {
 } from '../types/transit';
 import { formatRideDistance, formatStopsRemainingLabel } from '../utils/rideTracker';
 import { resolveStopLandmark } from '../utils/stopLandmarks';
+import { computeSunSideForGeometry } from '../utils/sunSide';
 import type { RideRadarStatus } from '../hooks/useRideMode';
+import type { TetouanWeather } from '../hooks/useTetouanWeather';
 import { BidiText, LineBadge } from './BidiText';
 import { ConductorCardModal } from './ConductorCardModal';
 
@@ -59,6 +61,7 @@ interface RideModePanelProps {
   shareRadar?: boolean;
   radarStatus?: RideRadarStatus;
   onToggleShareRadar?: () => void;
+  weather?: TetouanWeather | null;
 }
 
 export function RideModePanel({
@@ -85,6 +88,7 @@ export function RideModePanel({
   shareRadar = false,
   radarStatus = 'off',
   onToggleShareRadar,
+  weather = null,
 }: RideModePanelProps) {
   const t = TRANSLATIONS[lang];
   const r = t.ride;
@@ -106,6 +110,9 @@ export function RideModePanel({
   const targetLandmark = targetStop
     ? resolveStopLandmark(stopLandmarks, targetStop.id, lang)
     : null;
+  const rideSunSide = computeSunSideForGeometry(activeLeg.segmentGeometry.coordinates, {
+    weather,
+  });
   const nextStop = activeLeg.stops[progress.nextStopIndex] ?? null;
 
   const targetDist =
@@ -491,6 +498,19 @@ export function RideModePanel({
                 >
                   <Sun className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                   <span>{r.wakeLockOn}</span>
+                </span>
+              )}
+              {rideSunSide && (
+                <span
+                  data-testid="ride-sun-side-badge"
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 text-[#016E48] dark:text-[#34D399]"
+                >
+                  <Sun className="w-3 h-3 text-amber-500 shrink-0" strokeWidth={1.75} />
+                  <span>
+                    {rideSunSide.recommendedSide === 'left'
+                      ? t.sunSide.shortLeft
+                      : t.sunSide.shortRight}
+                  </span>
                 </span>
               )}
               {targetStop && (

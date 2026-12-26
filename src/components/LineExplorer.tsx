@@ -9,6 +9,7 @@ import {
   Radio,
   Search,
   Star,
+  Sun,
   X,
 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,6 +32,7 @@ import { buildShareUrl } from '../utils/deepLink';
 import { getSignalAgeMinutes } from '../utils/liveBusRadar';
 import { getMoroccanContextWarnings } from '../utils/moroccoContext';
 import { resolveStopLandmark } from '../utils/stopLandmarks';
+import { computeSunSideForGeometry } from '../utils/sunSide';
 import type {
   CheckinResultStatus,
   SubmitCheckinArgs,
@@ -504,6 +506,11 @@ export function LineExplorer({
       weather,
       now,
     });
+    const sunSide = computeSunSideForGeometry(selectedLine.geometry.coordinates, {
+      reverse: direction === 'inbound',
+      weather,
+      now,
+    });
     const routeStats = getLineRouteStats(selectedLine);
     const orderedStops =
       direction === 'outbound' ? selectedLine.stops : [...selectedLine.stops].reverse();
@@ -761,6 +768,20 @@ export function LineExplorer({
           </p>
 
           <ContextNoticeStrip lang={lang} warnings={contextWarnings} compact />
+
+          {sunSide && (
+            <div
+              data-testid="line-sun-side-badge"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/85 dark:bg-emerald-950/45 text-[11px] font-semibold text-[#016E48] dark:text-[#34D399]"
+            >
+              <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" strokeWidth={1.75} />
+              <span>
+                {sunSide.recommendedSide === 'left'
+                  ? t.sunSide.sitLeft
+                  : t.sunSide.sitRight}
+              </span>
+            </div>
+          )}
 
           {freshestSignal && (
             <div
