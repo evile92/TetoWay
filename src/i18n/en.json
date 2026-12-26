@@ -441,8 +441,8 @@
   "taxi": {
     "compareTitle": "Compare with Taxi",
     "approxDisclaimer": "Approx. estimates",
-    "petitTitle": "Petit Taxi (Blue)",
-    "grandTitle": "Grand Taxi",
+    "petitTitle": "Petit Taxi (Yellow)",
+    "grandTitle": "Grand Taxi (Blue)",
     "nightTariffBadge": "Night +50%",
     "dayTariffBadge": "Day meter",
     "perPerson3": "each if 3",
@@ -452,8 +452,12 @@
     "offHoursTitle": "Buses off-hours right now",
     "offHoursNearestTaxi": "Nearest taxi stand",
     "offHoursDestinationStand": "Grand Taxi for your trip",
-    "grandStandBadge": "Grand Taxi",
-    "petitStandBadge": "Petit Taxi",
+    "grandStandBadge": "Grand Taxi (Blue)",
+    "petitStandBadge": "Petit Taxi (Yellow)",
+    "petitStreetHailTip": "Hail a yellow taxi on the nearest main street.",
+    "petitStreetHailNightTip": "Hail a yellow taxi on the nearest street (night +50%).",
+    "shortMetersUnit": "m",
+    "shortMinutesUnit": "min",
     "walkAwaySuffix": "walk"
   },
   "radar": {

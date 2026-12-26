@@ -54,8 +54,8 @@ import { resolveStopLandmark } from '../utils/stopLandmarks';
 import { computeSunSideForGeometry } from '../utils/sunSide';
 import {
   computeTaxiComparison,
-  findNearestTaxiStand,
   findOffHoursTaxiForItinerary,
+  isMoroccoNightTariff,
 } from '../utils/taxiCompare';
 import type { WalkGraph } from '../utils/walkGraph';
 import type { TetouanWeather } from '../hooks/useTetouanWeather';
@@ -210,14 +210,6 @@ export function TripPlanner({
       return status !== null && !status.isActive;
     });
   }, [nearMeResult, now]);
-
-  const nearMeTaxiFallback = useMemo(() => {
-    if (!nearMeResult || !nearMeAllOffHours || taxiStands.length === 0) return null;
-    return (
-      findNearestTaxiStand(nearMeResult.userPoint, taxiStands, walkGraph, 'petit') ??
-      findNearestTaxiStand(nearMeResult.userPoint, taxiStands, walkGraph)
-    );
-  }, [nearMeResult, nearMeAllOffHours, taxiStands, walkGraph]);
 
   function handleGeolocate() {
     setGeoError(false);
@@ -528,50 +520,21 @@ export function TripPlanner({
               </div>
             )}
 
-            {nearMeTaxiFallback && (
+            {nearMeAllOffHours && (
               <div
                 data-testid="near-me-taxi-fallback"
                 className="pt-2 border-t border-[#DCE6EE] dark:border-[#183550]"
               >
-                <div className="rounded-md border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/40 px-3 py-2.5 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 whitespace-nowrap">
-                      <Car className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                      <span>{t.taxi.offHoursTitle}</span>
-                    </span>
-                    {onFocusTaxiStand && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onFocusTaxiStand({
-                            stand: nearMeTaxiFallback.stand,
-                            distanceMeters: nearMeTaxiFallback.distanceMeters,
-                            walkingMinutes: nearMeTaxiFallback.walkingMinutes,
-                          })
-                        }
-                        className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#0D2236] text-[10.5px] font-semibold text-amber-900 dark:text-amber-200 whitespace-nowrap cursor-pointer"
-                      >
-                        <MapPin className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-                        <span>{t.taxi.locateStandBtn}</span>
-                      </button>
-                    )}
+                <div className="rounded-md border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/40 px-3 py-2.5 space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                    <Car className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" strokeWidth={1.75} />
+                    <span>{t.taxi.offHoursTitle}</span>
                   </div>
-                  <div className="text-[11.5px] font-bold leading-snug text-[#041626] dark:text-[#EFF6FA]">
-                    {lang === 'ar'
-                      ? nearMeTaxiFallback.stand.name_ar
-                      : nearMeTaxiFallback.stand.name_en}
-                  </div>
-                  <div className="text-[10.5px] text-[#526D82] dark:text-[#85A3BC] tabular-nums flex items-center gap-1.5 flex-wrap">
-                    <span>
-                      <bdi dir="ltr">{nearMeTaxiFallback.distanceMeters}</bdi>{' '}
-                      {t.planner.metersUnit}
-                    </span>
-                    <span>·</span>
-                    <span>
-                      <bdi dir="ltr">{nearMeTaxiFallback.walkingMinutes}</bdi>{' '}
-                      {t.explorer.minutesUnit} {t.taxi.walkAwaySuffix}
-                    </span>
-                  </div>
+                  <p className="text-[11px] leading-snug text-[#041626] dark:text-[#EFF6FA]">
+                    {isMoroccoNightTariff(now)
+                      ? t.taxi.petitStreetHailNightTip
+                      : t.taxi.petitStreetHailTip}
+                  </p>
                 </div>
               </div>
             )}
@@ -1082,63 +1045,81 @@ export function TripPlanner({
                     </div>
                   )}
 
-                  {endedLeg && itineraryTaxiFallback && (
-                    <div
-                      data-testid={`itinerary-taxi-fallback-${idx}`}
-                      className="px-3 py-2.5 border-b border-amber-200/80 dark:border-amber-900/60 bg-amber-50/75 dark:bg-amber-950/35 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 whitespace-nowrap">
-                          <Car className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                          <span>
-                            {itineraryTaxiFallback.isDestinationMatched
-                              ? t.taxi.offHoursDestinationStand
-                              : t.taxi.offHoursNearestTaxi}
+                  {endedLeg &&
+                    (itineraryTaxiFallback ? (
+                      <div
+                        data-testid={`itinerary-taxi-fallback-${idx}`}
+                        className="px-3 py-2.5 border-b border-sky-200/80 dark:border-sky-900/60 bg-sky-50/75 dark:bg-sky-950/35 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-900 dark:text-sky-200 whitespace-nowrap">
+                            <Car
+                              className="w-3.5 h-3.5 text-[#0155A6] dark:text-[#38BDF8] shrink-0"
+                              strokeWidth={1.75}
+                            />
+                            <span>{t.taxi.offHoursDestinationStand}</span>
                           </span>
-                        </span>
-                        {onFocusTaxiStand && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onFocusTaxiStand({
-                                stand: itineraryTaxiFallback.stand,
-                                distanceMeters: itineraryTaxiFallback.distanceMeters,
-                                walkingMinutes: itineraryTaxiFallback.walkingMinutes,
-                                fareMinMad: itineraryTaxiFallback.fareMinMad,
-                                fareMaxMad: itineraryTaxiFallback.fareMaxMad,
-                              });
-                            }}
-                            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#0D2236] text-[10.5px] font-semibold text-amber-900 dark:text-amber-200 whitespace-nowrap cursor-pointer"
-                          >
-                            <MapPin className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-                            <span>{t.taxi.locateStandBtn}</span>
-                          </button>
+                          {onFocusTaxiStand && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onFocusTaxiStand({
+                                  stand: itineraryTaxiFallback.stand,
+                                  distanceMeters: itineraryTaxiFallback.distanceMeters,
+                                  walkingMinutes: itineraryTaxiFallback.walkingMinutes,
+                                  fareMinMad: itineraryTaxiFallback.fareMinMad,
+                                  fareMaxMad: itineraryTaxiFallback.fareMaxMad,
+                                });
+                              }}
+                              className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border border-sky-300 dark:border-sky-700 bg-white dark:bg-[#0D2236] text-[10.5px] font-semibold text-[#0155A6] dark:text-[#38BDF8] whitespace-nowrap cursor-pointer"
+                            >
+                              <MapPin className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                              <span>{t.taxi.locateStandBtn}</span>
+                            </button>
+                          )}
+                        </div>
+                        <div className="text-[11.5px] font-bold leading-snug text-[#041626] dark:text-[#EFF6FA]">
+                          {lang === 'ar'
+                            ? itineraryTaxiFallback.stand.name_ar
+                            : itineraryTaxiFallback.stand.name_en}
+                        </div>
+                        <div className="text-[10.5px] text-[#526D82] dark:text-[#85A3BC] tabular-nums flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            <bdi dir="ltr">{itineraryTaxiFallback.distanceMeters}</bdi>{' '}
+                            {t.taxi.shortMetersUnit}
+                          </span>
+                          <span>·</span>
+                          <span>
+                            <bdi dir="ltr">{itineraryTaxiFallback.walkingMinutes}</bdi>{' '}
+                            {t.taxi.shortMinutesUnit} {t.taxi.walkAwaySuffix}
+                          </span>
+                        </div>
+                        {itineraryTaxiFallbackNote && (
+                          <p className="rounded-md border border-sky-200/90 dark:border-sky-800/60 bg-sky-100/60 dark:bg-sky-900/25 px-2 py-1 text-[10px] leading-snug text-sky-950 dark:text-sky-100">
+                            {itineraryTaxiFallbackNote}
+                          </p>
                         )}
                       </div>
-                      <div className="text-[11.5px] font-bold leading-snug text-[#041626] dark:text-[#EFF6FA]">
-                        {lang === 'ar'
-                          ? itineraryTaxiFallback.stand.name_ar
-                          : itineraryTaxiFallback.stand.name_en}
-                      </div>
-                      <div className="text-[10.5px] text-[#526D82] dark:text-[#85A3BC] tabular-nums flex items-center gap-1.5 flex-wrap">
-                        <span>
-                          <bdi dir="ltr">{itineraryTaxiFallback.distanceMeters}</bdi>{' '}
-                          {t.planner.metersUnit}
-                        </span>
-                        <span>·</span>
-                        <span>
-                          <bdi dir="ltr">{itineraryTaxiFallback.walkingMinutes}</bdi>{' '}
-                          {t.explorer.minutesUnit} {t.taxi.walkAwaySuffix}
-                        </span>
-                      </div>
-                      {itineraryTaxiFallbackNote && (
-                        <p className="rounded-md border border-amber-200/90 dark:border-amber-800/60 bg-amber-100/60 dark:bg-amber-900/25 px-2 py-1 text-[10px] leading-snug text-amber-950 dark:text-amber-100">
-                          {itineraryTaxiFallbackNote}
+                    ) : (
+                      <div
+                        data-testid={`itinerary-taxi-fallback-${idx}`}
+                        className="px-3 py-2 border-b border-amber-200/80 dark:border-amber-900/60 bg-amber-50/75 dark:bg-amber-950/35 space-y-1"
+                      >
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                          <Car
+                            className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0"
+                            strokeWidth={1.75}
+                          />
+                          <span>{t.taxi.petitTitle}</span>
+                        </div>
+                        <p className="text-[10.5px] leading-snug text-[#041626] dark:text-[#EFF6FA]">
+                          {isMoroccoNightTariff(now)
+                            ? t.taxi.petitStreetHailNightTip
+                            : t.taxi.petitStreetHailTip}
                         </p>
-                      )}
-                    </div>
-                  )}
+                      </div>
+                    ))}
 
                   {/* Step-by-step legs */}
                   <div className="divide-y divide-[#E6EFF5] dark:divide-[#152D44] text-[11px]">
@@ -1317,7 +1298,11 @@ export function TripPlanner({
                           <div className="flex items-center justify-between gap-2 text-[10px]">
                             <span className="inline-flex items-center gap-1 font-semibold text-[#041626] dark:text-[#EFF6FA]">
                               <Car
-                                className="w-3 h-3 text-[#0155A6] dark:text-[#38BDF8] shrink-0"
+                                className={`w-3 h-3 shrink-0 ${
+                                  taxiComparison.petitTaxi && !taxiComparison.grandTaxi
+                                    ? 'text-amber-500 dark:text-amber-400'
+                                    : 'text-[#0155A6] dark:text-[#38BDF8]'
+                                }`}
                                 strokeWidth={1.75}
                               />
                               <span>{t.taxi.compareTitle}</span>
@@ -1331,6 +1316,10 @@ export function TripPlanner({
                             <div className="rounded border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] px-2.5 py-1.5 flex items-center justify-between gap-2">
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex items-center gap-1.5 flex-wrap">
+                                  <Car
+                                    className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0"
+                                    strokeWidth={1.75}
+                                  />
                                   <span className="text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA]">
                                     {t.taxi.petitTitle}
                                   </span>
@@ -1372,6 +1361,10 @@ export function TripPlanner({
                               <div className="flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                   <div className="text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA] flex items-center gap-1.5 flex-wrap">
+                                    <Car
+                                      className="w-3.5 h-3.5 text-[#0155A6] dark:text-[#38BDF8] shrink-0"
+                                      strokeWidth={1.75}
+                                    />
                                     <span>{t.taxi.grandTitle}</span>
                                     <span className="text-[10px] font-normal text-[#526D82] dark:text-[#85A3BC] tabular-nums inline-flex items-center gap-0.5">
                                       <span dir="ltr">

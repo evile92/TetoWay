@@ -1557,7 +1557,7 @@ export function TransitMap({
     const dir = getDir(lang);
     const { stand, distanceMeters, walkingMinutes, fareMinMad, fareMaxMad } = focusedTaxiStand;
     const isPetit = stand.type === 'petit';
-    const accent = isPetit ? '#0284C7' : '#D97706';
+    const accent = isPetit ? '#D97706' : '#0284C7';
     const standName = lang === 'ar' ? stand.name_ar : stand.name_en;
     const noteText =
       lang === 'ar' ? stand.note_ar || stand.note_en : stand.note_en || stand.note_ar;
@@ -1667,35 +1667,48 @@ export function TransitMap({
       if (hasWalk) {
         const walkSpan = document.createElement('span');
         walkSpan.className =
-          'inline-flex items-center gap-1 font-medium text-[#4A657A] dark:text-[#9AB5CA] tabular-nums';
+          'inline-flex items-center gap-1.5 font-medium text-[#4A657A] dark:text-[#9AB5CA] tabular-nums';
 
+        const distPart = document.createElement('span');
         const distBdi = document.createElement('bdi');
         distBdi.setAttribute('dir', 'ltr');
         distBdi.textContent = String(distanceMeters);
-        walkSpan.appendChild(distBdi);
-        walkSpan.appendChild(document.createTextNode(` ${t.planner.metersUnit} · `));
+        distPart.appendChild(distBdi);
+        distPart.appendChild(document.createTextNode(` ${t.taxi.shortMetersUnit}`));
 
+        const sep = document.createElement('span');
+        sep.textContent = '·';
+
+        const minPart = document.createElement('span');
         const minBdi = document.createElement('bdi');
         minBdi.setAttribute('dir', 'ltr');
         minBdi.textContent = String(walkingMinutes);
-        walkSpan.appendChild(minBdi);
-        walkSpan.appendChild(
-          document.createTextNode(` ${t.explorer.minutesUnit} ${t.taxi.walkAwaySuffix}`),
+        minPart.appendChild(minBdi);
+        minPart.appendChild(
+          document.createTextNode(` ${t.taxi.shortMinutesUnit} ${t.taxi.walkAwaySuffix}`),
         );
+
+        walkSpan.appendChild(distPart);
+        walkSpan.appendChild(sep);
+        walkSpan.appendChild(minPart);
         metaRow.appendChild(walkSpan);
       }
 
       if (hasFare) {
         const fareSpan = document.createElement('span');
         fareSpan.className = isPetit
-          ? 'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold tabular-nums bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200'
-          : 'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold tabular-nums bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200';
+          ? 'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold tabular-nums bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'
+          : 'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold tabular-nums bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200';
         const fareBdi = document.createElement('bdi');
         fareBdi.setAttribute('dir', 'ltr');
         fareBdi.textContent = `${fareMinMad}–${fareMaxMad}`;
         fareSpan.appendChild(fareBdi);
         fareSpan.appendChild(
-          document.createTextNode(` ${t.explorer.currency} / ${t.taxi.perSeat}`),
+          document.createTextNode(
+            lang === 'ar'
+              ? ` ${t.explorer.currency} ${t.taxi.perSeat}`
+              : ` ${t.explorer.currency} / ${t.taxi.perSeat}`,
+          ),
         );
         metaRow.appendChild(fareSpan);
       }
@@ -1705,8 +1718,9 @@ export function TransitMap({
 
     if (noteText) {
       const noteEl = document.createElement('div');
-      noteEl.className =
-        'rounded-md border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/45 px-2 py-1 text-[10px] leading-snug text-amber-900 dark:text-amber-200';
+      noteEl.className = isPetit
+        ? 'rounded-md border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/45 px-2 py-1 text-[10px] leading-snug text-amber-900 dark:text-amber-200'
+        : 'rounded-md border border-sky-200 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/45 px-2 py-1 text-[10px] leading-snug text-sky-950 dark:text-sky-100';
       noteEl.textContent = noteText;
       popupEl.appendChild(noteEl);
     }

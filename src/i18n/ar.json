@@ -441,8 +441,8 @@
   "taxi": {
     "compareTitle": "مقارنة مع الطاكسي",
     "approxDisclaimer": "تقديرات تقريبية",
-    "petitTitle": "طاكسي صغير (أزرق)",
-    "grandTitle": "طاكسي كبير",
+    "petitTitle": "طاكسي صغير (أصفر)",
+    "grandTitle": "طاكسي كبير (أزرق)",
     "nightTariffBadge": "ليلي +50%",
     "dayTariffBadge": "عداد نهاري",
     "perPerson3": "للشخص (3 ركاب)",
@@ -452,8 +452,12 @@
     "offHoursTitle": "الحافلات متوقفة حالياً",
     "offHoursNearestTaxi": "أقرب موقف طاكسي",
     "offHoursDestinationStand": "محطة الطاكسي لوجهتك",
-    "grandStandBadge": "طاكسي كبير",
-    "petitStandBadge": "طاكسي صغير",
+    "grandStandBadge": "طاكسي كبير (أزرق)",
+    "petitStandBadge": "طاكسي صغير (أصفر)",
+    "petitStreetHailTip": "أوقف طاكسي أصفر من أقرب شارع رئيسي.",
+    "petitStreetHailNightTip": "أوقف طاكسي أصفر من أقرب شارع (ليلي +50%).",
+    "shortMetersUnit": "م",
+    "shortMinutesUnit": "د",
     "walkAwaySuffix": "مشياً"
   },
   "radar": {

@@ -230,9 +230,9 @@ function findMatchingGrandTaxiStand(
 }
 
 /**
- * Pick an off-hours taxi alternative relevant to a specific trip itinerary:
- * - Regional/longer trips match the exact Grand Taxi corridor terminal for the destination.
- * - Urban or unmatched trips fall back only to Petit Taxi stands (never a wrong-city terminal).
+ * Pick an off-hours Grand Taxi terminal relevant to a specific trip itinerary.
+ * Returns `null` for urban or unmatched trips because yellow Petit Taxis in Tetouan
+ * cruise the streets and have no fixed stands.
  */
 export function findOffHoursTaxiForItinerary(
   itinerary: TripItinerary,
@@ -258,25 +258,11 @@ export function findOffHoursTaxiForItinerary(
     }
   }
 
-  const nearestPetit = findNearestTaxiStand(
-    itinerary.originPoint,
-    stands,
-    walkGraph,
-    'petit',
-    1800,
-  );
-  if (nearestPetit) {
-    return {
-      ...nearestPetit,
-      isDestinationMatched: false,
-    };
-  }
-
   return null;
 }
 
 /**
- * Compute approximate offline Petit Taxi (urban blue taxi) and/or Grand Taxi estimates
+ * Compute approximate offline Petit Taxi (urban yellow taxi in Tetouan) and/or Grand Taxi estimates
  * alongside a planned bus itinerary for realistic Moroccan comparison.
  */
 export function computeTaxiComparison(

@@ -40,8 +40,8 @@
     "name_ar": "محطة مرتيل (شارع الحاج محمد البركة)",
     "lat": 35.5674375,
     "lng": -5.3727031,
-    "note_en": "Passing Martil taxis also stop at Casa Bloki if a seat is free.",
-    "note_ar": "يمكن أيضاً الركوب من موقف كاسا بلوكي عند مرور طاكسي به مقعد شاغر.",
+    "note_en": "Or board at Casa Bloki if a seat is free.",
+    "note_ar": "أو اركب من كاسا بلوكي إن وُجد مقعد شاغر.",
     "corridors": [
       {
         "hubKey": "martil",
