@@ -526,6 +526,7 @@ export function TransitMap({
   const radarMarkersRef = useRef<Marker[]>([]);
   const grandTaxiLayerMarkersRef = useRef<Marker[]>([]);
   const taxiMarkerRef = useRef<Marker | null>(null);
+  const focusedTaxiPopupRef = useRef<Popup | null>(null);
   const lastOpenedTaxiSeqRef = useRef<number>(0);
   const liveGpsMarkerRef = useRef<Marker | null>(null);
   const liveGpsImgRef = useRef<HTMLImageElement | null>(null);
@@ -559,6 +560,7 @@ export function TransitMap({
   const rideFollowGpsRef = useRef(rideFollowGps);
   const networkFocusedRef = useRef(isNetworkFocused);
   const pendingLineClickTimerRef = useRef<number | null>(null);
+  const suppressLineClickRef = useRef<() => void>(() => {});
   const onSelectLineRef = useRef(onSelectLine);
   const onSetOriginFromStopRef = useRef(onSetOriginFromStop);
   const onSetDestinationFromStopRef = useRef(onSetDestinationFromStop);
@@ -650,6 +652,7 @@ export function TransitMap({
       clearPendingLineClick();
       suppressLineClickUntil = performance.now() + LINE_CLICK_SUPPRESS_MS;
     };
+    suppressLineClickRef.current = cancelAndSuppressLineClick;
 
     map.on('click', 'network-lines-hit', (e: MapLayerMouseEvent) => {
       if (
@@ -788,6 +791,7 @@ export function TransitMap({
     const stopPopupOpenersMap = stopPopupOpenersRef.current;
 
     return () => {
+      suppressLineClickRef.current = () => {};
       clearPendingLineClick();
       popupRef.current?.remove();
       liveGpsMarkerRef.current?.remove();
@@ -1421,6 +1425,7 @@ export function TransitMap({
     const t = TRANSLATIONS[lang];
     const dir = getDir(lang);
     const nowMs = Date.now();
+    const radarPopups = new Set<Popup>();
 
     for (const sig of visibleSignals) {
       const matchedLine = lines.find((l) => l.number === sig.line_number);
@@ -1567,14 +1572,33 @@ export function TransitMap({
         closeButton: true,
         className: 'tetoway-radar-popup',
       }).setDOMContent(popupEl);
+      radarPopups.add(popup);
       const marker = new Marker({ element: wrapper, anchor: 'center' })
         .setLngLat([sig.lng, sig.lat])
-        .setPopup(popup)
         .addTo(map);
+      wrapper.addEventListener('click', (ev) => {
+        if (pickModeRef.current !== 'none') return;
+        ev.stopPropagation();
+        suppressLineClickRef.current();
+        if (popupRef.current === popup && popup.isOpen()) {
+          popup.remove();
+          popupRef.current = null;
+          return;
+        }
+        if (popupRef.current && popupRef.current !== popup) {
+          popupRef.current.remove();
+        }
+        popupRef.current = popup;
+        popup.setLngLat([sig.lng, sig.lat]).addTo(map);
+      });
       radarMarkersRef.current.push(marker);
     }
 
     return () => {
+      if (popupRef.current && radarPopups.has(popupRef.current)) {
+        popupRef.current.remove();
+        popupRef.current = null;
+      }
       radarMarkersRef.current.forEach((m) => m.remove());
       radarMarkersRef.current = [];
     };
@@ -1594,17 +1618,23 @@ export function TransitMap({
   useEffect(() => {
     const map = mapRef.current;
     const prevMarker = taxiMarkerRef.current;
-    const wasOpen = Boolean(prevMarker?.getPopup()?.isOpen());
+    const prevPopup = focusedTaxiPopupRef.current;
+    const wasOpen = Boolean(prevPopup && popupRef.current === prevPopup && prevPopup.isOpen());
     if (prevMarker) {
       prevMarker.remove();
       taxiMarkerRef.current = null;
     }
+    if (prevPopup && popupRef.current === prevPopup) {
+      prevPopup.remove();
+      popupRef.current = null;
+    }
+    focusedTaxiPopupRef.current = null;
 
     if (!map || styleRevision === 0 || !focusedTaxiStand) return;
 
     const t = TRANSLATIONS[lang];
     const dir = getDir(lang);
-    const { stand, distanceMeters, walkingMinutes, fareMinMad, fareMaxMad } = focusedTaxiStand;
+    const { stand, distanceMeters, walkingMinutes } = focusedTaxiStand;
     const isPetit = stand.type === 'petit';
     const accent = isPetit ? '#D97706' : '#0284C7';
     const standName = lang === 'ar' ? stand.name_ar : stand.name_en;
@@ -1668,62 +1698,56 @@ export function TransitMap({
     popupEl.appendChild(header);
 
     const hasWalk = distanceMeters != null && walkingMinutes != null;
-    const hasFare = fareMinMad != null && fareMaxMad != null;
-    if (hasWalk || hasFare) {
+    if (hasWalk) {
       const metaRow = document.createElement('div');
       metaRow.className =
-        'pt-1.5 border-t border-[#E6EFF5] dark:border-[#152D44] flex flex-wrap items-center justify-between gap-2 text-[10.5px]';
+        'pt-1.5 border-t border-[#E6EFF5] dark:border-[#152D44] flex flex-wrap items-center gap-2 text-[10.5px]';
 
-      if (hasWalk) {
-        const walkSpan = document.createElement('span');
-        walkSpan.className =
-          'inline-flex items-center gap-1.5 font-medium text-[#4A657A] dark:text-[#9AB5CA] tabular-nums';
+      const walkSpan = document.createElement('span');
+      walkSpan.className =
+        'inline-flex items-center gap-1.5 font-medium text-[#4A657A] dark:text-[#9AB5CA] tabular-nums';
 
-        const distPart = document.createElement('span');
-        const distBdi = document.createElement('bdi');
-        distBdi.setAttribute('dir', 'ltr');
-        distBdi.textContent = String(distanceMeters);
-        distPart.appendChild(distBdi);
-        distPart.appendChild(document.createTextNode(` ${t.taxi.shortMetersUnit}`));
+      const distPart = document.createElement('span');
+      const distBdi = document.createElement('bdi');
+      distBdi.setAttribute('dir', 'ltr');
+      distBdi.textContent = String(distanceMeters);
+      distPart.appendChild(distBdi);
+      distPart.appendChild(document.createTextNode(` ${t.taxi.shortMetersUnit}`));
 
-        const sep = document.createElement('span');
-        sep.textContent = '·';
+      const sep = document.createElement('span');
+      sep.textContent = '·';
 
-        const minPart = document.createElement('span');
-        const minBdi = document.createElement('bdi');
-        minBdi.setAttribute('dir', 'ltr');
-        minBdi.textContent = String(walkingMinutes);
-        minPart.appendChild(minBdi);
-        minPart.appendChild(
-          document.createTextNode(` ${t.taxi.shortMinutesUnit} ${t.taxi.walkAwaySuffix}`),
-        );
+      const minPart = document.createElement('span');
+      const minBdi = document.createElement('bdi');
+      minBdi.setAttribute('dir', 'ltr');
+      minBdi.textContent = String(walkingMinutes);
+      minPart.appendChild(minBdi);
+      minPart.appendChild(
+        document.createTextNode(` ${t.taxi.shortMinutesUnit} ${t.taxi.walkAwaySuffix}`),
+      );
 
-        walkSpan.appendChild(distPart);
-        walkSpan.appendChild(sep);
-        walkSpan.appendChild(minPart);
-        metaRow.appendChild(walkSpan);
-      }
-
-      if (hasFare) {
-        const fareSpan = document.createElement('span');
-        fareSpan.className = isPetit
-          ? 'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold tabular-nums bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'
-          : 'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold tabular-nums bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200';
-        const fareBdi = document.createElement('bdi');
-        fareBdi.setAttribute('dir', 'ltr');
-        fareBdi.textContent = `${fareMinMad}–${fareMaxMad}`;
-        fareSpan.appendChild(fareBdi);
-        fareSpan.appendChild(
-          document.createTextNode(
-            lang === 'ar'
-              ? ` ${t.explorer.currency} ${t.taxi.perSeat}`
-              : ` ${t.explorer.currency} / ${t.taxi.perSeat}`,
-          ),
-        );
-        metaRow.appendChild(fareSpan);
-      }
+      walkSpan.appendChild(distPart);
+      walkSpan.appendChild(sep);
+      walkSpan.appendChild(minPart);
+      metaRow.appendChild(walkSpan);
 
       popupEl.appendChild(metaRow);
+    }
+
+    if (stand.corridors && stand.corridors.length > 0) {
+      const chipsWrap = document.createElement('div');
+      chipsWrap.className =
+        'pt-1.5 border-t border-[#E6EFF5] dark:border-[#152D44] flex flex-wrap gap-1';
+
+      for (const c of stand.corridors) {
+        const chip = document.createElement('span');
+        chip.className =
+          'inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200';
+        chip.textContent = lang === 'ar' ? c.name_ar : c.name_en;
+        chipsWrap.appendChild(chip);
+      }
+
+      popupEl.appendChild(chipsWrap);
     }
 
     if (noteText) {
@@ -1744,21 +1768,48 @@ export function TransitMap({
 
     const marker = new Marker({ element: wrapper, anchor: 'bottom' })
       .setLngLat([stand.lng, stand.lat])
-      .setPopup(popup)
       .addTo(map);
     taxiMarkerRef.current = marker;
+    focusedTaxiPopupRef.current = popup;
+
+    const openPopup = (toggle = true) => {
+      if (popupRef.current === popup && popup.isOpen()) {
+        if (toggle) {
+          popup.remove();
+          popupRef.current = null;
+        }
+        return;
+      }
+      if (popupRef.current && popupRef.current !== popup) {
+        popupRef.current.remove();
+      }
+      popupRef.current = popup;
+      popup.setLngLat([stand.lng, stand.lat]).addTo(map);
+    };
+
+    wrapper.addEventListener('click', (ev) => {
+      if (pickModeRef.current !== 'none') return;
+      ev.stopPropagation();
+      suppressLineClickRef.current();
+      openPopup(true);
+    });
 
     if (focusedTaxiStand.seq !== lastOpenedTaxiSeqRef.current || wasOpen) {
       lastOpenedTaxiSeqRef.current = focusedTaxiStand.seq;
-      if (!popup.isOpen()) {
-        marker.togglePopup();
-      }
+      openPopup(false);
     }
 
     return () => {
       marker.remove();
+      if (popupRef.current === popup) {
+        popup.remove();
+        popupRef.current = null;
+      }
       if (taxiMarkerRef.current === marker) {
         taxiMarkerRef.current = null;
+      }
+      if (focusedTaxiPopupRef.current === popup) {
+        focusedTaxiPopupRef.current = null;
       }
     };
   }, [styleRevision, focusedTaxiStand, lang]);
@@ -1775,6 +1826,7 @@ export function TransitMap({
     const dir = getDir(lang);
     const accent = '#0284C7';
     const focusedId = focusedTaxiStand?.stand.id ?? null;
+    const layerPopups = new Set<Popup>();
 
     for (const stand of taxiStands) {
       if (stand.type !== 'grand' && stand.type !== 'both') continue;
@@ -1841,14 +1893,8 @@ export function TransitMap({
         for (const c of stand.corridors) {
           const chip = document.createElement('span');
           chip.className =
-            'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200';
-          const cName = lang === 'ar' ? c.name_ar : c.name_en;
-          chip.appendChild(document.createTextNode(`${cName} · `));
-          const fareBdi = document.createElement('bdi');
-          fareBdi.setAttribute('dir', 'ltr');
-          fareBdi.textContent = `${c.fareMinMad}–${c.fareMaxMad}`;
-          chip.appendChild(fareBdi);
-          chip.appendChild(document.createTextNode(` ${t.explorer.currency}`));
+            'inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200';
+          chip.textContent = lang === 'ar' ? c.name_ar : c.name_en;
           chipsWrap.appendChild(chip);
         }
 
@@ -1869,15 +1915,34 @@ export function TransitMap({
         className: 'tetoway-radar-popup',
         maxWidth: '285px',
       }).setDOMContent(popupEl);
+      layerPopups.add(popup);
 
       const marker = new Marker({ element: wrapper, anchor: 'bottom' })
         .setLngLat([stand.lng, stand.lat])
-        .setPopup(popup)
         .addTo(map);
+      wrapper.addEventListener('click', (ev) => {
+        if (pickModeRef.current !== 'none') return;
+        ev.stopPropagation();
+        suppressLineClickRef.current();
+        if (popupRef.current === popup && popup.isOpen()) {
+          popup.remove();
+          popupRef.current = null;
+          return;
+        }
+        if (popupRef.current && popupRef.current !== popup) {
+          popupRef.current.remove();
+        }
+        popupRef.current = popup;
+        popup.setLngLat([stand.lng, stand.lat]).addTo(map);
+      });
       grandTaxiLayerMarkersRef.current.push(marker);
     }
 
     return () => {
+      if (popupRef.current && layerPopups.has(popupRef.current)) {
+        popupRef.current.remove();
+        popupRef.current = null;
+      }
       grandTaxiLayerMarkersRef.current.forEach((m) => m.remove());
       grandTaxiLayerMarkersRef.current = [];
     };
