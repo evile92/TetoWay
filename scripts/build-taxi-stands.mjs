@@ -50,8 +50,8 @@ const CURATED_STANDS = [
     name_ar: 'محطة مرتيل (شارع الحاج محمد البركة)',
     lat: 35.5674375,
     lng: -5.3727031,
-    note_en: 'Passing Martil taxis also stop along Av. Hassan II (Casa Bloki) if a seat is free.',
-    note_ar: 'يمكن أيضاً الركوب من موقف شارع الحسن الثاني (كاسا بلوكي) عند مرور طاكسي به مقعد شاغر.',
+    note_en: 'Passing Martil taxis also stop at Casa Bloki if a seat is free.',
+    note_ar: 'يمكن أيضاً الركوب من موقف كاسا بلوكي عند مرور طاكسي به مقعد شاغر.',
     corridors: [
       { hubKey: 'martil', name_en: 'Martil', name_ar: 'مرتيل', fareMinMad: 8, fareMaxMad: 10, minutes: 14 },
       { hubKey: 'martil_facultes', name_en: 'Martil (Faculties)', name_ar: 'مرتيل (الكليات)', fareMinMad: 8, fareMaxMad: 10, minutes: 14 },
