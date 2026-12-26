@@ -397,7 +397,9 @@
     "voicePassedText": "تنبيه. يبدو أنك تجاوزت محطة نزولك.",
     "voiceTestText": "تنبيهات مرافقة الرحلة تعمل بنجاح.",
     "voiceNearPrefix": "قرب",
-    "conductorCardBtn": "بطاقة القابض"
+    "conductorCardBtn": "بطاقة القابض",
+    "alertOnShort": "التنبيه شغّال",
+    "alertOffShort": "التنبيه مكتوم"
   },
   "more": {
     "title": "الإعدادات والمزيد",
@@ -473,6 +475,9 @@
     "justNow": "الآن",
     "minsAgoSuffix": "د",
     "viewOnMap": "الخريطة",
-    "communityBadge": "بلاغ مجتمعي"
+    "communityBadge": "بلاغ مجتمعي",
+    "shareCompactBtn": "شارك موقع الحافلة",
+    "sharingCompactActive": "المشاركة نشطة",
+    "sharingCompactWaiting": "بانتظار GPS"
   }
 }

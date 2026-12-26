@@ -397,7 +397,9 @@
     "voicePassedText": "Warning. You may have passed your stop.",
     "voiceTestText": "Ride Mode alerts are active.",
     "voiceNearPrefix": "near",
-    "conductorCardBtn": "Conductor card"
+    "conductorCardBtn": "Conductor card",
+    "alertOnShort": "Alerts on",
+    "alertOffShort": "Alerts muted"
   },
   "more": {
     "title": "Settings & More",
@@ -473,6 +475,9 @@
     "justNow": "Just now",
     "minsAgoSuffix": "min ago",
     "viewOnMap": "Map",
-    "communityBadge": "Community report"
+    "communityBadge": "Community report",
+    "shareCompactBtn": "Share bus location",
+    "sharingCompactActive": "Sharing live",
+    "sharingCompactWaiting": "Waiting GPS"
   }
 }
