@@ -58,6 +58,10 @@
 }
 
 /* MapLibre GL theme-adaptive overrides */
+.maplibregl-popup {
+  z-index: 30 !important;
+}
+
 .maplibregl-popup-content {
   background-color: var(--popup-bg) !important;
   color: var(--popup-text) !important;

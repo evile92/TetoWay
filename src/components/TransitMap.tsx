@@ -1944,7 +1944,7 @@ export function TransitMap({
     <div
       ref={mapContainerRef}
       data-testid="transit-map-canvas"
-      className="relative w-full h-[100dvh] bg-[#F2F7FA] dark:bg-[#05101C]"
+      className="relative z-0 w-full h-[100dvh] bg-[#F2F7FA] dark:bg-[#05101C]"
     />
   );
 }
