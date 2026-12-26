@@ -96,7 +96,7 @@ function readInitialLang(urlLang: Lang | null): Lang {
   } catch {
     // Ignore storage errors in restricted browsing contexts
   }
-  return 'en';
+  return 'ar';
 }
 
 function readInitialFavorites(): string[] {

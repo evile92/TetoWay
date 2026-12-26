@@ -1440,30 +1440,29 @@ export function TransitMap({
 
       const popupEl = document.createElement('div');
       popupEl.setAttribute('dir', dir);
-      popupEl.className = 'space-y-1 min-w-[160px] text-xs';
+      popupEl.className = 'min-w-[148px] max-w-[215px] space-y-1';
 
+      // Physical right padding keeps header clear of MapLibre's top-right close button in both LTR & RTL
       const header = document.createElement('div');
-      header.className = 'flex items-center justify-between gap-2';
+      header.className = 'flex items-center gap-1.5 pr-5';
 
       const badge = document.createElement('span');
       badge.setAttribute('dir', 'ltr');
       badge.className =
-        'inline-flex items-center justify-center px-2 py-0.5 rounded text-[11px] font-bold tabular-nums';
+        'inline-flex items-center justify-center shrink-0 min-w-[20px] h-[18px] px-1.5 rounded text-[10px] font-bold tabular-nums leading-none';
       badge.style.backgroundColor = color;
       badge.style.color = fg;
       badge.textContent = sig.line_number;
 
-      const ageBadge = document.createElement('span');
-      ageBadge.className = 'text-[10px] font-medium text-[#526D82] dark:text-[#85A3BC] tabular-nums';
-      ageBadge.textContent =
-        ageMins === 0 ? t.radar.justNow : `${ageMins} ${t.radar.minsAgoSuffix}`;
+      const statusDot = document.createElement('span');
+      statusDot.className = 'w-1.5 h-1.5 rounded-full shrink-0';
+      statusDot.style.backgroundColor =
+        sig.signal_type === 'crowded'
+          ? '#F59E0B'
+          : sig.signal_type === 'delayed'
+            ? '#F43F5E'
+            : '#01A069';
 
-      header.appendChild(badge);
-      header.appendChild(ageBadge);
-      popupEl.appendChild(header);
-
-      const typeRow = document.createElement('div');
-      typeRow.className = 'text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA]';
       const typeLabel =
         sig.signal_type === 'live_ride'
           ? t.radar.typeLiveRider
@@ -1472,24 +1471,48 @@ export function TransitMap({
             : sig.signal_type === 'crowded'
               ? t.radar.typeCrowded
               : t.radar.typeDelayed;
-      const dirLabel =
-        sig.direction === 'outbound' ? t.explorer.outbound : t.explorer.inbound;
-      typeRow.textContent = `${typeLabel} · ${dirLabel}`;
-      popupEl.appendChild(typeRow);
+      const typeText = document.createElement('span');
+      typeText.className = 'text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA] truncate';
+      typeText.textContent = typeLabel;
+
+      header.appendChild(badge);
+      header.appendChild(statusDot);
+      header.appendChild(typeText);
+      popupEl.appendChild(header);
 
       if (sig.stop_name) {
         const stopRow = document.createElement('div');
-        stopRow.className = 'text-[10px] text-[#526D82] dark:text-[#85A3BC] truncate';
+        stopRow.className = 'text-[10px] text-[#4A657A] dark:text-[#9AB5CA] truncate';
         stopRow.textContent = sig.stop_name;
         popupEl.appendChild(stopRow);
       }
 
-      const metaRow = document.createElement('div');
-      metaRow.className = 'text-[10px] text-[#018A5B] dark:text-[#34D399] font-medium pt-0.5';
-      metaRow.textContent = t.radar.communityBadge;
-      popupEl.appendChild(metaRow);
+      const footer = document.createElement('div');
+      footer.className =
+        'pt-1 border-t border-[#E6EFF5] dark:border-[#152D44] flex items-center justify-between gap-2';
 
-      const popup = new Popup({ offset: 22, closeButton: true }).setDOMContent(popupEl);
+      const dirLabel =
+        sig.direction === 'outbound' ? t.explorer.outbound : t.explorer.inbound;
+      const ageLabel =
+        ageMins === 0 ? t.radar.justNow : `${ageMins} ${t.radar.minsAgoSuffix}`;
+      const metaLeft = document.createElement('span');
+      metaLeft.className = 'text-[9.5px] text-[#526D82] dark:text-[#85A3BC] tabular-nums truncate';
+      metaLeft.textContent = `${dirLabel} · ${ageLabel}`;
+
+      const metaRight = document.createElement('span');
+      metaRight.className =
+        'shrink-0 text-[9px] font-semibold text-[#018A5B] dark:text-[#34D399] whitespace-nowrap';
+      metaRight.textContent = t.radar.communityBadge;
+
+      footer.appendChild(metaLeft);
+      footer.appendChild(metaRight);
+      popupEl.appendChild(footer);
+
+      const popup = new Popup({
+        offset: 22,
+        closeButton: true,
+        className: 'tetoway-radar-popup',
+      }).setDOMContent(popupEl);
       const marker = new Marker({ element: wrapper, anchor: 'center' })
         .setLngLat([sig.lng, sig.lat])
         .setPopup(popup)

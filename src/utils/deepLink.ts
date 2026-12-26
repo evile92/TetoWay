@@ -116,7 +116,7 @@ export function buildDeepLinkSearch(
     }
   }
 
-  if (options?.alwaysIncludeLang || state.lang === 'ar') {
+  if (options?.alwaysIncludeLang || state.lang === 'en') {
     params.set('lang', state.lang);
   }
 
