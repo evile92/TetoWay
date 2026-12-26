@@ -1381,20 +1381,62 @@ export function TransitMap({
         'group relative flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer focus:outline-none';
       wrapper.style.zIndex = '15';
 
-      const halo = document.createElement('span');
-      halo.className = 'animate-ping absolute inline-flex w-7 h-7 rounded-full opacity-50';
-      halo.style.backgroundColor = color;
+      // Inner container owns hover scale so MapLibre's inline transform stays untouched
+      const inner = document.createElement('span');
+      inner.className =
+        'relative flex flex-col items-center justify-center select-none transition-transform duration-150 group-hover:scale-110';
 
       const pill = document.createElement('span');
       pill.setAttribute('dir', 'ltr');
       pill.className =
-        'relative inline-flex items-center justify-center min-w-[26px] h-[22px] px-1.5 rounded-full border-2 border-white dark:border-[#081828] shadow-md text-[10px] font-bold tabular-nums transition-transform duration-150 group-hover:scale-110';
+        '-mb-0.5 z-10 inline-flex items-center justify-center gap-1 min-w-[22px] h-[16px] px-1.5 rounded-full border border-white dark:border-[#081828] shadow-xs text-[9px] font-bold tabular-nums leading-none';
       pill.style.backgroundColor = color;
       pill.style.color = fg;
-      pill.textContent = sig.line_number;
 
-      wrapper.appendChild(halo);
-      wrapper.appendChild(pill);
+      if (sig.signal_type !== 'live_ride') {
+        const statusDot = document.createElement('span');
+        statusDot.className = 'w-1.5 h-1.5 rounded-full shrink-0 border border-white/70';
+        statusDot.style.backgroundColor =
+          sig.signal_type === 'passed'
+            ? '#10B981'
+            : sig.signal_type === 'crowded'
+              ? '#F59E0B'
+              : '#F43F5E';
+        pill.appendChild(statusDot);
+      }
+
+      const lineText = document.createElement('span');
+      lineText.textContent = sig.line_number;
+      pill.appendChild(lineText);
+
+      const busStack = document.createElement('span');
+      busStack.className = 'relative flex items-center justify-center w-10 h-6';
+
+      if (sig.signal_type === 'live_ride') {
+        const halo = document.createElement('span');
+        halo.className =
+          'absolute bottom-0 w-7 h-2 rounded-full opacity-55 animate-ping';
+        halo.style.backgroundColor = color;
+        busStack.appendChild(halo);
+      }
+
+      const shadow = document.createElement('span');
+      shadow.className =
+        'absolute bottom-0 w-8 h-1.5 rounded-full bg-[#041626]/25 dark:bg-black/55 blur-[1px]';
+      busStack.appendChild(shadow);
+
+      const busImg = document.createElement('img');
+      busImg.src = '/tetouan-bus-marker.png';
+      busImg.alt = '';
+      busImg.setAttribute('aria-hidden', 'true');
+      busImg.draggable = false;
+      busImg.className =
+        'relative w-[36px] h-auto object-contain drop-shadow-[0_1px_3px_rgba(4,22,38,0.35)] dark:drop-shadow-[0_2px_5px_rgba(0,0,0,0.7)]';
+      busStack.appendChild(busImg);
+
+      inner.appendChild(pill);
+      inner.appendChild(busStack);
+      wrapper.appendChild(inner);
 
       const popupEl = document.createElement('div');
       popupEl.setAttribute('dir', dir);
@@ -1447,7 +1489,7 @@ export function TransitMap({
       metaRow.textContent = t.radar.communityBadge;
       popupEl.appendChild(metaRow);
 
-      const popup = new Popup({ offset: 16, closeButton: true }).setDOMContent(popupEl);
+      const popup = new Popup({ offset: 22, closeButton: true }).setDOMContent(popupEl);
       const marker = new Marker({ element: wrapper, anchor: 'center' })
         .setLngLat([sig.lng, sig.lat])
         .setPopup(popup)
