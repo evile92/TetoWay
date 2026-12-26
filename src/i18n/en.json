@@ -95,7 +95,9 @@
     "styleSatelliteOnlineHint": "Internet",
     "styleSatelliteOffline": "Requires internet",
     "buildings3dLabel": "3D Buildings",
-    "buildings3dUnavailable": "Not available in Satellite view"
+    "buildings3dUnavailable": "Not available in Satellite view",
+    "showGrandTaxis": "Show Grand Taxi stands",
+    "hideGrandTaxis": "Hide Grand Taxi stands"
   },
   "planner": {
     "nearMeTitle": "Nearest bus stop",

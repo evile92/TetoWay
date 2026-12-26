@@ -1,4 +1,4 @@
-import { Box, Check, Map as MapIcon, Wifi, WifiOff, X } from 'lucide-react';
+import { Box, Bus, Car, Check, Map as MapIcon, Wifi, WifiOff, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getDir, TRANSLATIONS } from '../i18n';
 import type { Lang, MapStylePreset, Theme } from '../types/transit';
@@ -11,6 +11,10 @@ interface MapStyleControlProps {
   isOnline: boolean;
   onChangeMapStyle: (style: MapStylePreset) => void;
   onToggleBuildings3d: () => void;
+  showBusStops: boolean;
+  onToggleBusStops: () => void;
+  showGrandTaxiStands: boolean;
+  onToggleGrandTaxiStands: () => void;
 }
 
 interface PresetSwatchColors {
@@ -82,6 +86,10 @@ export function MapStyleControl({
   isOnline,
   onChangeMapStyle,
   onToggleBuildings3d,
+  showBusStops,
+  onToggleBusStops,
+  showGrandTaxiStands,
+  onToggleGrandTaxiStands,
 }: MapStyleControlProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -126,9 +134,9 @@ export function MapStyleControl({
 
   return (
     <div
-      ref={containerRef}
-      className="absolute right-[10px] top-[calc(6.75rem+env(safe-area-inset-top)+98px)] md:top-[calc(3.75rem+env(safe-area-inset-top)+98px)] z-20"
+      className="absolute right-[10px] top-[calc(6.75rem+env(safe-area-inset-top)+98px)] md:top-[calc(3.75rem+env(safe-area-inset-top)+98px)] z-20 flex flex-col items-center gap-1.5"
     >
+      <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
@@ -293,6 +301,41 @@ export function MapStyleControl({
           </div>
         </div>
       )}
+      </div>
+
+      {/* Compact Bus Stops Layer Toggle */}
+      <button
+        type="button"
+        onClick={onToggleBusStops}
+        data-testid="map-toggle-bus-stops"
+        aria-pressed={showBusStops}
+        aria-label={showBusStops ? t.nav.hideOsm : t.nav.showOsm}
+        title={showBusStops ? t.nav.hideOsm : t.nav.showOsm}
+        className={`w-[30px] h-[30px] rounded-lg border flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
+          showBusStops
+            ? 'bg-[#0155A6] dark:bg-[#01A069] border-[#0155A6] dark:border-[#01A069] text-white'
+            : 'bg-white dark:bg-[#081828] border-[#DCE6EE] dark:border-[#183550] text-[#041626] dark:text-[#EFF6FA] hover:bg-[#EEF5F9] dark:hover:bg-[#10283E]'
+        }`}
+      >
+        <Bus className="w-4 h-4" strokeWidth={1.75} />
+      </button>
+
+      {/* Compact Blue Grand Taxi Stands Layer Toggle */}
+      <button
+        type="button"
+        onClick={onToggleGrandTaxiStands}
+        data-testid="map-toggle-grand-taxi-stands"
+        aria-pressed={showGrandTaxiStands}
+        aria-label={showGrandTaxiStands ? t.map.hideGrandTaxis : t.map.showGrandTaxis}
+        title={showGrandTaxiStands ? t.map.hideGrandTaxis : t.map.showGrandTaxis}
+        className={`w-[30px] h-[30px] rounded-lg border flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
+          showGrandTaxiStands
+            ? 'bg-[#0284C7] border-[#0284C7] text-white'
+            : 'bg-white dark:bg-[#081828] border-[#DCE6EE] dark:border-[#183550] text-[#041626] dark:text-[#EFF6FA] hover:bg-[#EEF5F9] dark:hover:bg-[#10283E]'
+        }`}
+      >
+        <Car className="w-4 h-4" strokeWidth={1.75} />
+      </button>
     </div>
   );
 }

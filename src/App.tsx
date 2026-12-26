@@ -172,6 +172,7 @@ export function App() {
   const [loadError, setLoadError] = useState(false);
 
   const [showOsmStops, setShowOsmStops] = useState(false);
+  const [showGrandTaxiStands, setShowGrandTaxiStands] = useState(false);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [direction, setDirection] = useState<DirectionMode>(
     () => initialDeepLink.direction ?? 'outbound',
@@ -1343,6 +1344,10 @@ export function App() {
           isOnline={isOnline}
           onChangeMapStyle={setMapStyle}
           onToggleBuildings3d={() => setBuildings3d((prev) => !prev)}
+          showBusStops={showOsmStops}
+          onToggleBusStops={() => setShowOsmStops((prev) => !prev)}
+          showGrandTaxiStands={showGrandTaxiStands}
+          onToggleGrandTaxiStands={() => setShowGrandTaxiStands((prev) => !prev)}
         />
 
         <TransitMap
@@ -1366,6 +1371,8 @@ export function App() {
           rideGpsPosition={ride.gpsPosition}
           rideFollowGps={ride.followGps}
           liveSignals={liveRadar.signals}
+          taxiStands={taxiStands}
+          showGrandTaxiStands={showGrandTaxiStands}
           focusedTaxiStand={focusedTaxiStand}
           focusTarget={focusTarget}
           onSelectLine={(line) => handleSelectLine(line)}

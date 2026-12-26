@@ -95,7 +95,9 @@
     "styleSatelliteOnlineHint": "إنترنت",
     "styleSatelliteOffline": "يتطلب إنترنت",
     "buildings3dLabel": "مباني ثلاثية الأبعاد",
-    "buildings3dUnavailable": "غير متاح في وضع القمر الصناعي"
+    "buildings3dUnavailable": "غير متاح في وضع القمر الصناعي",
+    "showGrandTaxis": "إظهار محطات الطاكسي الكبير",
+    "hideGrandTaxis": "إخفاء محطات الطاكسي الكبير"
   },
   "planner": {
     "nearMeTitle": "أقرب محطة إليك",
