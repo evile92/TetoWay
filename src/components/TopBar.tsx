@@ -62,9 +62,7 @@ export function TopBar({
         ? t.planner.pickingPointA
         : pickMode === 'trip_destination'
           ? t.planner.pickingPointB
-          : pickMode === 'reach_origin'
-            ? t.reach.pickingOrigin
-            : null;
+          : null;
 
   return (
     <header

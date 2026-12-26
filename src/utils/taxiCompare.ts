@@ -31,6 +31,8 @@ export interface GrandTaxiEstimate {
   walkToStandMinutes: number;
   corridorNameEn?: string;
   corridorNameAr?: string;
+  noteEn?: string;
+  noteAr?: string;
 }
 
 export interface TaxiComparisonResult {
@@ -117,9 +119,31 @@ function matchCorridorForItinerary(
   if (!lastLeg) return null;
 
   const candidateKeys = new Set<string>();
-  if (lastLeg.alightStop.hub_key) candidateKeys.add(lastLeg.alightStop.hub_key);
-  candidateKeys.add(lastLeg.line.destination_key);
-  candidateKeys.add(lastLeg.line.origin_key);
+  if (lastLeg.alightStop.hub_key) {
+    candidateKeys.add(lastLeg.alightStop.hub_key);
+  }
+
+  // Pick only the line terminal closest to the actual trip destination so outbound/inbound don't cross-match
+  const stops = lastLeg.line.stops;
+  if (stops.length >= 2) {
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const distFirst = haversineMeters(
+      itinerary.destinationPoint.lng,
+      itinerary.destinationPoint.lat,
+      first.lng,
+      first.lat,
+    );
+    const distLast = haversineMeters(
+      itinerary.destinationPoint.lng,
+      itinerary.destinationPoint.lat,
+      last.lng,
+      last.lat,
+    );
+    candidateKeys.add(distLast <= distFirst ? lastLeg.line.destination_key : lastLeg.line.origin_key);
+  } else {
+    candidateKeys.add(lastLeg.line.destination_key);
+  }
 
   for (const corridor of stand.corridors) {
     if (candidateKeys.has(corridor.hubKey)) {
@@ -141,6 +165,60 @@ function matchCorridorForItinerary(
   }
 
   return null;
+}
+
+function findMatchingGrandTaxiStand(
+  itinerary: TripItinerary,
+  stands: TaxiStand[],
+  walkGraph?: WalkGraph | null,
+  maxStraightMeters = 3500,
+): { stand: TaxiStand; corridor: GrandTaxiCorridor; distanceMeters: number; walkingMinutes: number } | null {
+  const matches: { stand: TaxiStand; corridor: GrandTaxiCorridor; straightMeters: number }[] = [];
+
+  for (const stand of stands) {
+    if (!matchesStandType(stand, 'grand')) continue;
+    const corridor = matchCorridorForItinerary(stand, itinerary);
+    if (!corridor) continue;
+    const straightMeters = haversineMeters(
+      itinerary.originPoint.lng,
+      itinerary.originPoint.lat,
+      stand.lng,
+      stand.lat,
+    );
+    if (straightMeters <= maxStraightMeters) {
+      matches.push({ stand, corridor, straightMeters });
+    }
+  }
+
+  if (matches.length === 0) return null;
+  matches.sort((a, b) => a.straightMeters - b.straightMeters);
+
+  let best: {
+    stand: TaxiStand;
+    corridor: GrandTaxiCorridor;
+    distanceMeters: number;
+    walkingMinutes: number;
+  } | null = null;
+
+  for (const candidate of matches.slice(0, 3)) {
+    const walk = routeWalkOrFallback(
+      itinerary.originPoint,
+      { lng: candidate.stand.lng, lat: candidate.stand.lat },
+      walkGraph,
+      maxStraightMeters + 1000,
+    );
+    const walkingMinutes = Math.max(1, Math.round(walk.distanceMeters / WALK_SPEED_METERS_PER_MIN));
+    if (!best || walk.distanceMeters < best.distanceMeters) {
+      best = {
+        stand: candidate.stand,
+        corridor: candidate.corridor,
+        distanceMeters: walk.distanceMeters,
+        walkingMinutes,
+      };
+    }
+  }
+
+  return best;
 }
 
 /**
@@ -198,27 +276,30 @@ export function computeTaxiComparison(
   let grandTaxi: GrandTaxiEstimate | null = null;
   const hasRegionalLeg = itinerary.legs.some((leg) => leg.line.category === 'regional');
   if (hasRegionalLeg || itinerary.totalDistanceMeters > GRAND_MIN_TRIP_METERS) {
-    const nearestGrand = findNearestTaxiStand(
-      itinerary.originPoint,
-      stands,
-      walkGraph,
-      'grand',
-      2500,
-    );
-    if (nearestGrand) {
-      const corridor = matchCorridorForItinerary(nearestGrand.stand, itinerary);
-      if (corridor) {
-        grandTaxi = {
-          fareMinMad: corridor.fareMinMad,
-          fareMaxMad: corridor.fareMaxMad,
-          estimatedMinutes: corridor.minutes + nearestGrand.walkingMinutes,
-          stand: nearestGrand.stand,
-          walkToStandMeters: nearestGrand.distanceMeters,
-          walkToStandMinutes: nearestGrand.walkingMinutes,
-          corridorNameEn: corridor.name_en,
-          corridorNameAr: corridor.name_ar,
-        };
-      } else {
+    // Prefer the fixed terminal that actually serves the trip's destination corridor
+    const matched = findMatchingGrandTaxiStand(itinerary, stands, walkGraph, 3500);
+    if (matched) {
+      grandTaxi = {
+        fareMinMad: matched.corridor.fareMinMad,
+        fareMaxMad: matched.corridor.fareMaxMad,
+        estimatedMinutes: matched.corridor.minutes + matched.walkingMinutes,
+        stand: matched.stand,
+        walkToStandMeters: matched.distanceMeters,
+        walkToStandMinutes: matched.walkingMinutes,
+        corridorNameEn: matched.corridor.name_en,
+        corridorNameAr: matched.corridor.name_ar,
+        noteEn: matched.stand.note_en,
+        noteAr: matched.stand.note_ar,
+      };
+    } else {
+      const nearestGrand = findNearestTaxiStand(
+        itinerary.originPoint,
+        stands,
+        walkGraph,
+        'grand',
+        2500,
+      );
+      if (nearestGrand) {
         const minMad = Math.max(7, Math.round(roadKm * 0.65));
         grandTaxi = {
           fareMinMad: minMad,
@@ -228,6 +309,8 @@ export function computeTaxiComparison(
           stand: nearestGrand.stand,
           walkToStandMeters: nearestGrand.distanceMeters,
           walkToStandMinutes: nearestGrand.walkingMinutes,
+          noteEn: nearestGrand.stand.note_en,
+          noteAr: nearestGrand.stand.note_ar,
         };
       }
     }

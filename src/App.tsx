@@ -53,7 +53,6 @@ import type {
   MobileTab,
   NormalizedSiteConfig,
   OsmStop,
-  ReachMode,
   SiteConfig,
   StopLandmarksMap,
   TaxiStand,
@@ -62,7 +61,6 @@ import type {
 } from './types/transit';
 import { trackEvent } from './utils/analytics';
 import { buildDeepLinkSearch, findLineByParam, parseDeepLink } from './utils/deepLink';
-import { computeReachMap, getReachFocusBounds } from './utils/reachMap';
 import { formatRideDistance, formatStopsRemainingLabel } from './utils/rideTracker';
 import { DEFAULT_SITE_CONFIG, normalizeSiteConfig } from './utils/siteConfig';
 import {
@@ -187,9 +185,6 @@ export function App() {
   const [selectedItineraryIndex, setSelectedItineraryIndex] = useState<number>(
     () => initialDeepLink.itineraryIndex,
   );
-  const [reachOriginPoint, setReachOriginPoint] = useState<GeoPoint | null>(null);
-  const [reachMode, setReachMode] = useState<ReachMode>('time');
-  const [reachThreshold, setReachThreshold] = useState<number>(25);
 
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportTargetLine, setReportTargetLine] = useState<BusLine | null>(null);
@@ -481,11 +476,6 @@ export function App() {
     if (itineraries.length === 0) return null;
     return itineraries[selectedItineraryIndex] ?? itineraries[0];
   }, [itineraries, selectedItineraryIndex]);
-
-  const reachResult = useMemo(() => {
-    if (!reachOriginPoint || lines.length === 0) return null;
-    return computeReachMap(reachOriginPoint, lines, reachMode, reachThreshold, walkGraph);
-  }, [reachOriginPoint, lines, reachMode, reachThreshold, walkGraph]);
 
   const triggerFocus = useCallback((target: Omit<MapFocusTarget, 'seq'>) => {
     focusSeqRef.current += 1;
@@ -788,18 +778,6 @@ export function App() {
 
       if (pickMode === 'trip_destination') {
         handleSetTripPointFromStop('destination', point);
-        return;
-      }
-
-      if (pickMode === 'reach_origin') {
-        setReachOriginPoint(point);
-        setPickMode('none');
-        const res = computeReachMap(point, lines, reachMode, reachThreshold, walkGraph);
-        const bounds = getReachFocusBounds(res);
-        if (bounds) triggerFocus({ bounds });
-        if (!isDesktop) {
-          setMobileTab('planner');
-        }
       }
     },
     [
@@ -808,29 +786,10 @@ export function App() {
       lines,
       walkGraph,
       preferFlatWalk,
-      reachMode,
-      reachThreshold,
       handleSetTripPointFromStop,
       triggerFocus,
       lang,
     ],
-  );
-
-  const handleSelectReachDestination = useCallback(
-    (point: GeoPoint) => {
-      if (reachOriginPoint) {
-        setOriginPoint(reachOriginPoint);
-      }
-      setDestinationPoint(point);
-      setReachOriginPoint(null);
-      setSelectedItineraryIndex(0);
-      setPickMode('none');
-      setMode('planner');
-      if (!isDesktop) {
-        setMobileTab('planner');
-      }
-    },
-    [reachOriginPoint, isDesktop],
   );
 
   // Auto-fit bounds when a new itinerary is computed or selected
@@ -995,20 +954,6 @@ export function App() {
         preferFlatWalk={preferFlatWalk}
         onTogglePreferFlatWalk={() => setPreferFlatWalk((prev) => !prev)}
         onFocusPoint={handleFocusPoint}
-        reachMode={reachMode}
-        reachThreshold={reachThreshold}
-        reachResult={reachResult}
-        onSetReachOrigin={(pt) => {
-          setReachOriginPoint(pt);
-          if (pt) {
-            const res = computeReachMap(pt, lines, reachMode, reachThreshold, walkGraph);
-            const bounds = getReachFocusBounds(res);
-            if (bounds) triggerFocus({ bounds });
-          }
-        }}
-        onChangeReachMode={setReachMode}
-        onChangeReachThreshold={setReachThreshold}
-        onSelectReachDestination={handleSelectReachDestination}
       />
     ) : (
       <LineExplorer
@@ -1409,14 +1354,12 @@ export function App() {
           rideGpsPosition={ride.gpsPosition}
           rideFollowGps={ride.followGps}
           liveSignals={liveRadar.signals}
-          reachResult={reachResult}
           focusTarget={focusTarget}
           onSelectLine={(line) => handleSelectLine(line)}
           onSetOriginFromStop={(pt) => handleSetTripPointFromStop('origin', pt)}
           onSetDestinationFromStop={(pt) => handleSetTripPointFromStop('destination', pt)}
           onMapPick={handleMapPick}
           onDisableRideFollow={() => ride.setFollowGps(false)}
-          onSelectReachDestination={handleSelectReachDestination}
         />
 
         {/* Mobile Floating Search Bar on Map (< 768px) */}
@@ -1664,54 +1607,6 @@ export function App() {
                     <span>{t.ride.startTripRideBtn}</span>
                   </button>
                 )}
-              </div>
-            </div>
-          )}
-
-        {/* Mobile Floating Reach Summary Card on Map */}
-        {!isDesktop &&
-          mobileTab === 'map' &&
-          mode === 'planner' &&
-          reachResult &&
-          !activeItinerary &&
-          !isRideActive &&
-          pickMode === 'none' && (
-            <div
-              dir={dir}
-              data-testid="mobile-map-reach-card"
-              className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 z-30 rounded-xl border border-[#DCE6EE] dark:border-[#183550] bg-white/95 dark:bg-[#081828]/95 backdrop-blur-sm shadow-lg p-3 flex items-center justify-between gap-2"
-            >
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-[#041626] dark:text-[#EFF6FA] tabular-nums inline-flex items-center gap-1.5">
-                  <span dir="ltr" className="text-[#01A069] dark:text-[#34D399]">
-                    {reachResult.reachableHubs.length}
-                  </span>
-                  <span>{t.reach.areasUnit}</span>
-                  <span>·</span>
-                  <span dir="ltr">{reachResult.threshold}</span>
-                  <span className="text-[11px] font-medium text-[#526D82] dark:text-[#85A3BC]">
-                    {reachResult.mode === 'time' ? t.explorer.minutesUnit : t.explorer.currency}
-                  </span>
-                </div>
-                <div className="text-[10px] text-[#526D82] dark:text-[#85A3BC] truncate">
-                  {t.reach.approxNote}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setMobileTab('planner')}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550] text-[11px] font-semibold text-[#041626] dark:text-[#EFF6FA] cursor-pointer"
-                >
-                  {t.reach.editBtn}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReachOriginPoint(null)}
-                  className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-[11px] font-semibold text-rose-600 dark:text-rose-400 cursor-pointer"
-                >
-                  {t.reach.clearBtn}
-                </button>
               </div>
             </div>
           )}

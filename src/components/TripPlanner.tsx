@@ -30,8 +30,6 @@ import type {
   MapPickMode,
   NearMeResult,
   OsmStop,
-  ReachMapResult,
-  ReachMode,
   StopLandmarksMap,
   TaxiStand,
   TripItinerary,
@@ -53,7 +51,6 @@ import { formatDistanceKm } from '../utils/transitGeo';
 import { getLineServiceStatus } from '../utils/transitSchedule';
 import { resolveStopLandmark } from '../utils/stopLandmarks';
 import { computeSunSideForGeometry } from '../utils/sunSide';
-import { BUDGET_THRESHOLDS, TIME_THRESHOLDS } from '../utils/reachMap';
 import { computeTaxiComparison, findNearestTaxiStand } from '../utils/taxiCompare';
 import type { WalkGraph } from '../utils/walkGraph';
 import type { TetouanWeather } from '../hooks/useTetouanWeather';
@@ -89,13 +86,6 @@ interface TripPlannerProps {
   preferFlatWalk?: boolean;
   onTogglePreferFlatWalk?: () => void;
   onFocusPoint?: (point: GeoPoint) => void;
-  reachMode?: ReachMode;
-  reachThreshold?: number;
-  reachResult?: ReachMapResult | null;
-  onSetReachOrigin?: (pt: GeoPoint | null) => void;
-  onChangeReachMode?: (mode: ReachMode) => void;
-  onChangeReachThreshold?: (threshold: number) => void;
-  onSelectReachDestination?: (pt: GeoPoint) => void;
 }
 
 function TerrainBadges({
@@ -166,19 +156,11 @@ export function TripPlanner({
   preferFlatWalk = false,
   onTogglePreferFlatWalk,
   onFocusPoint,
-  reachMode = 'time',
-  reachThreshold = 25,
-  reachResult = null,
-  onSetReachOrigin,
-  onChangeReachMode,
-  onChangeReachThreshold,
-  onSelectReachDestination,
 }: TripPlannerProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const [locating, setLocating] = useState(false);
   const [originLocating, setOriginLocating] = useState(false);
-  const [reachLocating, setReachLocating] = useState(false);
   const [geoError, setGeoError] = useState(false);
   const [conductorLeg, setConductorLeg] = useState<TripLeg | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -278,31 +260,6 @@ export function TripPlanner({
       },
       () => {
         setOriginLocating(false);
-        setGeoError(true);
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
-    );
-  }
-
-  function handleGeolocateReach() {
-    if (!onSetReachOrigin) return;
-    setGeoError(false);
-    if (!('geolocation' in navigator)) {
-      setGeoError(true);
-      return;
-    }
-    setReachLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setReachLocating(false);
-        onSetPickMode('none');
-        onSetReachOrigin({
-          lng: pos.coords.longitude,
-          lat: pos.coords.latitude,
-        });
-      },
-      () => {
-        setReachLocating(false);
         setGeoError(true);
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
@@ -1439,6 +1396,21 @@ export function TripPlanner({
                                   </button>
                                 )}
                               </div>
+
+                              {(lang === 'ar'
+                                ? taxiComparison.grandTaxi.noteAr || taxiComparison.grandTaxi.noteEn
+                                : taxiComparison.grandTaxi.noteEn || taxiComparison.grandTaxi.noteAr) && (
+                                <p
+                                  data-testid={`grand-taxi-note-${idx}`}
+                                  className="text-[9.5px] leading-snug text-[#4A657A] dark:text-[#9AB5CA] pt-0.5 border-t border-[#E6EFF5] dark:border-[#152D44]"
+                                >
+                                  {lang === 'ar'
+                                    ? taxiComparison.grandTaxi.noteAr ||
+                                      taxiComparison.grandTaxi.noteEn
+                                    : taxiComparison.grandTaxi.noteEn ||
+                                      taxiComparison.grandTaxi.noteAr}
+                                </p>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1510,192 +1482,6 @@ export function TripPlanner({
           </div>
         )}
       </section>
-
-      {/* Section 3: Offline Isochrone & Budget Reach Explorer */}
-      {onSetReachOrigin && onChangeReachMode && onChangeReachThreshold && (
-        <section className="p-3.5 space-y-2.5" data-testid="reach-explorer-section">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[#041626] dark:text-[#EFF6FA]">
-                <MapIcon className="w-3.5 h-3.5 text-[#0155A6] dark:text-[#34D399]" strokeWidth={1.75} />
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider">
-                  {t.reach.title}
-                </h2>
-              </div>
-              <p className="text-[10px] text-[#526D82] dark:text-[#85A3BC] mt-0.5">
-                {t.reach.subtitle}
-              </p>
-            </div>
-            {reachResult && (
-              <button
-                type="button"
-                onClick={() => onSetReachOrigin(null)}
-                data-testid="reach-clear-btn"
-                className="text-[11px] font-medium text-[#526D82] hover:text-[#041626] dark:text-[#85A3BC] dark:hover:text-[#EFF6FA] cursor-pointer shrink-0"
-              >
-                {t.reach.clearBtn}
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handleGeolocateReach}
-              disabled={reachLocating}
-              data-testid="reach-gps-btn"
-              className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md text-xs font-medium bg-[#0155A6] hover:bg-[#01468A] text-white dark:bg-[#01A069] dark:hover:bg-[#018A5B] disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              <Navigation className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-              <span className="truncate">{reachLocating ? t.planner.locating : t.reach.locateBtn}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onSetPickMode(pickMode === 'reach_origin' ? 'none' : 'reach_origin')
-              }
-              data-testid="reach-pick-btn"
-              className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
-                pickMode === 'reach_origin'
-                  ? 'bg-[#0098C8] border-[#0098C8] text-white'
-                  : 'bg-[#F4F8FB] border-[#DCE6EE] hover:border-[#B6CBD9] text-[#041626] dark:bg-[#0D2236] dark:border-[#183550] dark:hover:border-[#254E74] dark:text-[#EFF6FA]'
-              }`}
-            >
-              <MapPin className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-              <span className="truncate">{t.reach.pickOnMapBtn}</span>
-            </button>
-          </div>
-
-          {/* Mode Toggle & Threshold Pills */}
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[#F2F7FA] dark:bg-[#0D2236] border border-[#DCE6EE] dark:border-[#183550]">
-              <button
-                type="button"
-                onClick={() => {
-                  onChangeReachMode('time');
-                  if (!(TIME_THRESHOLDS as readonly number[]).includes(reachThreshold)) {
-                    onChangeReachThreshold(25);
-                  }
-                }}
-                data-testid="reach-mode-time"
-                className={`py-1 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  reachMode === 'time'
-                    ? 'bg-white dark:bg-[#081828] text-[#041626] dark:text-[#EFF6FA] shadow-xs'
-                    : 'text-[#526D82] dark:text-[#85A3BC]'
-                }`}
-              >
-                {t.reach.modeTime}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onChangeReachMode('budget');
-                  if (!(BUDGET_THRESHOLDS as readonly number[]).includes(reachThreshold)) {
-                    onChangeReachThreshold(5);
-                  }
-                }}
-                data-testid="reach-mode-budget"
-                className={`py-1 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  reachMode === 'budget'
-                    ? 'bg-white dark:bg-[#081828] text-[#041626] dark:text-[#EFF6FA] shadow-xs'
-                    : 'text-[#526D82] dark:text-[#85A3BC]'
-                }`}
-              >
-                {t.reach.modeBudget}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {(reachMode === 'time' ? TIME_THRESHOLDS : BUDGET_THRESHOLDS).map((val) => {
-                const active = reachThreshold === val;
-                return (
-                  <button
-                    key={`${reachMode}-${val}`}
-                    type="button"
-                    onClick={() => onChangeReachThreshold(val)}
-                    data-testid={`reach-threshold-${val}`}
-                    className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold tabular-nums transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#0155A6] border-[#0155A6] text-white dark:bg-[#01A069] dark:border-[#01A069]'
-                        : 'bg-[#F4F8FB] dark:bg-[#0D2236] border-[#DCE6EE] dark:border-[#183550] text-[#4A657A] dark:text-[#85A3BC]'
-                    }`}
-                  >
-                    <span dir="ltr">{val}</span>{' '}
-                    <span>{reachMode === 'time' ? t.explorer.minutesUnit : t.explorer.currency}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {reachResult && (
-            <div
-              data-testid="reach-results-card"
-              className="rounded-lg border border-[#DCE6EE] dark:border-[#183550] bg-[#F4F8FB] dark:bg-[#0D2236]/80 p-2.5 space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-[#041626] dark:text-[#EFF6FA] tabular-nums inline-flex items-center gap-1.5">
-                  <span dir="ltr" className="text-[#01A069] dark:text-[#34D399]">
-                    {reachResult.reachableHubs.length}
-                  </span>
-                  <span>{t.reach.areasUnit}</span>
-                  <span>·</span>
-                  <span dir="ltr">{reachResult.reachableLineCount}</span>
-                  <span>{t.reach.linesUnit}</span>
-                </span>
-                {onViewItineraryOnMap && (
-                  <button
-                    type="button"
-                    onClick={onViewItineraryOnMap}
-                    className="text-[10px] font-semibold text-[#0155A6] dark:text-[#38BDF8] hover:underline cursor-pointer"
-                  >
-                    {t.reach.viewMapBtn}
-                  </button>
-                )}
-              </div>
-
-              <p className="text-[10px] text-[#526D82] dark:text-[#85A3BC]">
-                {t.reach.approxNote}
-              </p>
-
-              {reachResult.reachableHubs.length === 0 ? (
-                <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                  {t.reach.emptyState}
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {reachResult.reachableHubs.map((entry) => {
-                    const label = resolveStopLabel(entry.stop, lang);
-                    return (
-                      <button
-                        key={entry.stop.id}
-                        type="button"
-                        onClick={() =>
-                          onSelectReachDestination?.({
-                            lat: entry.stop.lat,
-                            lng: entry.stop.lng,
-                          })
-                        }
-                        data-testid={`reach-hub-chip-${entry.stop.id}`}
-                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[#DCE6EE] dark:border-[#183550] bg-white dark:bg-[#081828] hover:border-[#0155A6] dark:hover:border-[#34D399] text-[10px] transition-colors cursor-pointer max-w-full"
-                      >
-                        <BidiText
-                          label={label}
-                          className="font-semibold text-[#041626] dark:text-[#EFF6FA] truncate max-w-[125px]"
-                        />
-                        <span className="text-[#526D82] dark:text-[#85A3BC] tabular-nums shrink-0" dir="ltr">
-                          ~{entry.minMinutes}m · {entry.minFareMad}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-      )}
 
       {conductorLeg && (
         <ConductorCardModal

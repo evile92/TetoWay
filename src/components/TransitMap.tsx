@@ -25,7 +25,6 @@ import type {
   MapStylePreset,
   NearMeResult,
   OsmStop,
-  ReachMapResult,
   RideGpsPosition,
   RideLegPlan,
   RideProgress,
@@ -84,14 +83,12 @@ interface TransitMapProps {
   rideGpsPosition?: RideGpsPosition | null;
   rideFollowGps?: boolean;
   liveSignals?: LiveBusSignal[];
-  reachResult?: ReachMapResult | null;
   focusTarget: MapFocusTarget | null;
   onSelectLine: (line: BusLine) => void;
   onSetOriginFromStop: (point: GeoPoint) => void;
   onSetDestinationFromStop: (point: GeoPoint) => void;
   onMapPick: (point: GeoPoint) => void;
   onDisableRideFollow?: () => void;
-  onSelectReachDestination?: (point: GeoPoint) => void;
 }
 
 interface StopPopupOptions {
@@ -329,62 +326,6 @@ function ensureSourcesAndLayers(
     });
   }
 
-  if (!map.getSource('reach-zones-source')) {
-    map.addSource('reach-zones-source', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] },
-    });
-  }
-
-  if (!map.getLayer('reach-zones-fill')) {
-    map.addLayer({
-      id: 'reach-zones-fill',
-      type: 'fill',
-      source: 'reach-zones-source',
-      paint: {
-        'fill-color': [
-          'match',
-          ['get', 'tier'],
-          'origin',
-          '#01A069',
-          'near',
-          '#01A069',
-          isDarkBackdrop ? '#38BDF8' : '#0155A6',
-        ],
-        'fill-opacity': [
-          'match',
-          ['get', 'tier'],
-          'origin',
-          0.22,
-          'near',
-          0.16,
-          0.12,
-        ],
-      },
-    });
-  }
-
-  if (!map.getLayer('reach-zones-outline')) {
-    map.addLayer({
-      id: 'reach-zones-outline',
-      type: 'line',
-      source: 'reach-zones-source',
-      paint: {
-        'line-color': [
-          'match',
-          ['get', 'tier'],
-          'origin',
-          '#01A069',
-          'near',
-          '#01A069',
-          isDarkBackdrop ? '#38BDF8' : '#0155A6',
-        ],
-        'line-width': 1.5,
-        'line-opacity': 0.45,
-      },
-    });
-  }
-
   if (!map.getSource('active-routes-source')) {
     map.addSource('active-routes-source', {
       type: 'geojson',
@@ -521,14 +462,12 @@ export function TransitMap({
   rideGpsPosition = null,
   rideFollowGps = false,
   liveSignals = [],
-  reachResult = null,
   focusTarget,
   onSelectLine,
   onSetOriginFromStop,
   onSetDestinationFromStop,
   onMapPick,
   onDisableRideFollow,
-  onSelectReachDestination,
 }: TransitMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -554,8 +493,7 @@ export function TransitMap({
   const isNetworkFocused =
     Boolean(rideLeg) ||
     Boolean(selectedLine && mode !== 'planner') ||
-    Boolean(activeItinerary && mode === 'planner') ||
-    Boolean(reachResult && mode === 'planner' && !activeItinerary);
+    Boolean(activeItinerary && mode === 'planner');
 
   const langRef = useRef(lang);
   const themeRef = useRef(theme);
@@ -572,7 +510,6 @@ export function TransitMap({
   const onSetDestinationFromStopRef = useRef(onSetDestinationFromStop);
   const onMapPickRef = useRef(onMapPick);
   const onDisableRideFollowRef = useRef(onDisableRideFollow);
-  const onSelectReachDestinationRef = useRef(onSelectReachDestination);
 
   useEffect(() => {
     langRef.current = lang;
@@ -589,7 +526,6 @@ export function TransitMap({
     onSetDestinationFromStopRef.current = onSetDestinationFromStop;
     onMapPickRef.current = onMapPick;
     onDisableRideFollowRef.current = onDisableRideFollow;
-    onSelectReachDestinationRef.current = onSelectReachDestination;
   }, [
     lang,
     theme,
@@ -605,7 +541,6 @@ export function TransitMap({
     onSetDestinationFromStop,
     onMapPick,
     onDisableRideFollow,
-    onSelectReachDestination,
   ]);
 
   // Initialize MapLibre instance once
@@ -998,20 +933,6 @@ export function TransitMap({
     });
   }, [styleRevision, mode, rideLeg, nearMeResult, activeItinerary]);
 
-  // Update offline Isochrone / Budget reach zone polygons
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || styleRevision === 0) return;
-    const source = map.getSource('reach-zones-source') as GeoJSONSource | undefined;
-    if (!source) return;
-
-    if (!rideLeg && mode === 'planner' && !activeItinerary && reachResult) {
-      source.setData(reachResult.zoneGeoJson);
-    } else {
-      source.setData({ type: 'FeatureCollection', features: [] });
-    }
-  }, [styleRevision, mode, rideLeg, activeItinerary, reachResult]);
-
   // Upload OSM stops GeoJSON only when dataset changes or style reloads
   useEffect(() => {
     const map = mapRef.current;
@@ -1313,109 +1234,6 @@ export function TransitMap({
           );
         });
       }
-
-      if (reachResult && !activeItinerary) {
-        const originEl = document.createElement('div');
-        originEl.setAttribute('dir', 'ltr');
-        originEl.className = `w-7 h-7 rounded-full bg-[#0155A6] dark:bg-[#0284C7] border-2 ${ringBorderClass} shadow-md flex items-center justify-center text-xs font-bold text-white`;
-        originEl.textContent = 'R';
-        markersRef.current.push(
-          new Marker({ element: originEl })
-            .setLngLat([reachResult.originPoint.lng, reachResult.originPoint.lat])
-            .addTo(map),
-        );
-
-        const dir = getDir(lang);
-        const halfCutoff = Math.round(reachResult.threshold * 0.6);
-
-        reachResult.reachableHubs.forEach((entry) => {
-          const isNear =
-            reachResult.mode === 'time'
-              ? entry.minMinutes <= halfCutoff
-              : entry.minFareMad <= 4;
-
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.dataset.testid = `reach-hub-marker-${entry.stop.id}`;
-          btn.className =
-            'group flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer focus:outline-none';
-
-          const dot = document.createElement('span');
-          dot.className = `w-3.5 h-3.5 rounded-full border-2 ${ringBorderClass} shadow-sm transition-transform duration-150 group-hover:scale-125 ${
-            isNear ? 'bg-[#01A069]' : 'bg-[#0155A6] dark:bg-[#38BDF8]'
-          }`;
-          btn.appendChild(dot);
-
-          const label = resolveStopLabel(entry.stop, lang);
-          const popupEl = document.createElement('div');
-          popupEl.setAttribute('dir', dir);
-          popupEl.className = 'min-w-[160px] max-w-[220px] space-y-1.5 text-xs';
-
-          const title = document.createElement('div');
-          title.className = 'font-semibold text-[#041626] dark:text-[#EFF6FA] leading-snug pr-4';
-          const bdi = document.createElement('bdi');
-          bdi.setAttribute('dir', label.dir);
-          bdi.textContent = label.text;
-          title.appendChild(bdi);
-          popupEl.appendChild(title);
-
-          const meta = document.createElement('div');
-          meta.className = 'flex items-center gap-1.5 flex-wrap text-[10px] text-[#526D82] dark:text-[#85A3BC] tabular-nums';
-
-          const linePill = document.createElement('span');
-          linePill.setAttribute('dir', 'ltr');
-          linePill.className = 'px-1.5 py-0.5 rounded font-bold';
-          linePill.style.backgroundColor = entry.viaLine.color;
-          linePill.style.color = getContrastTextColor(entry.viaLine.color);
-          linePill.textContent = entry.transferLine
-            ? `${entry.viaLine.number}+${entry.transferLine.number}`
-            : entry.viaLine.number;
-          meta.appendChild(linePill);
-
-          const timeSpan = document.createElement('span');
-          timeSpan.textContent = `~${entry.minMinutes} ${t.explorer.minutesUnit}`;
-          meta.appendChild(timeSpan);
-
-          const sep = document.createElement('span');
-          sep.textContent = '·';
-          meta.appendChild(sep);
-
-          const fareSpan = document.createElement('span');
-          fareSpan.textContent = `${entry.minFareMad.toFixed(0)} ${t.explorer.currency}`;
-          meta.appendChild(fareSpan);
-
-          popupEl.appendChild(meta);
-
-          if (onSelectReachDestinationRef.current) {
-            const goBtn = document.createElement('button');
-            goBtn.type = 'button';
-            goBtn.className =
-              'w-full py-1 px-2 rounded-md bg-[#0155A6] hover:bg-[#01468A] dark:bg-[#01A069] dark:hover:bg-[#018A5B] text-white text-[10px] font-semibold cursor-pointer';
-            goBtn.textContent = t.reach.goHereBtn;
-            goBtn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              popupRef.current?.remove();
-              onSelectReachDestinationRef.current?.({
-                lat: entry.stop.lat,
-                lng: entry.stop.lng,
-              });
-            });
-            popupEl.appendChild(goBtn);
-          }
-
-          const popup = new Popup({
-            offset: 12,
-            closeButton: true,
-            className: 'tetoway-radar-popup',
-          }).setDOMContent(popupEl);
-
-          const marker = new Marker({ element: btn, anchor: 'center' })
-            .setLngLat([entry.stop.lng, entry.stop.lat])
-            .setPopup(popup)
-            .addTo(map);
-          markersRef.current.push(marker);
-        });
-      }
     }
   }, [
     styleRevision,
@@ -1429,7 +1247,6 @@ export function TransitMap({
     originPoint,
     destinationPoint,
     activeItinerary,
-    reachResult,
     rideLeg,
     rideCurrentStopIndex,
   ]);

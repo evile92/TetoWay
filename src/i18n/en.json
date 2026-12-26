@@ -485,22 +485,5 @@
     "sitRight": "Sit on the right side (shade)",
     "shortLeft": "Left shade",
     "shortRight": "Right shade"
-  },
-  "reach": {
-    "title": "Where can I reach?",
-    "subtitle": "Explore areas within a time or fare limit",
-    "locateBtn": "From my location",
-    "pickOnMapBtn": "Pick start",
-    "pickingOrigin": "Tap anywhere on the map to set reach start point",
-    "modeTime": "By time",
-    "modeBudget": "By budget",
-    "areasUnit": "areas",
-    "linesUnit": "lines",
-    "approxNote": "Offline estimate · tap any area to plan trip",
-    "emptyState": "No stops reachable within this limit. Try a wider limit or closer start.",
-    "goHereBtn": "Plan trip here",
-    "clearBtn": "Clear",
-    "viewMapBtn": "View on map",
-    "editBtn": "Edit"
   }
 }

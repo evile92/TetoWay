@@ -12,6 +12,7 @@ const OVERPASS_ENDPOINTS = [
 
 const REGION_BBOX = [35.30, -5.58, 35.86, -5.06];
 const DEDUP_METERS = 120;
+const GRAND_DEDUP_METERS = 180;
 const EARTH_RADIUS_METERS = 6371008.8;
 const DEG_TO_RAD = Math.PI / 180;
 const ARABIC_RE = /[\u0600-\u06FF]/;
@@ -27,23 +28,77 @@ function haversineMeters(lng1, lat1, lng2, lat2) {
   return 2 * EARTH_RADIUS_METERS * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// Curated Tetouan & regional taxi hubs anchored to verified corridor coordinates
+// Verified Tetouan fixed Grand Taxi terminals (5 hubs), regional return hubs, and central Petit Taxi stands
 const CURATED_STANDS = [
   {
-    id: 'curated-grand-tetouan-main',
-    type: 'both',
-    name_en: 'Tetouan Main Grand Taxi Stand (Av. des FAR / Gare Routière)',
-    name_ar: 'محطة الطاكسي الكبير الرئيسية (قرب المحطة الطرقية)',
-    lat: 35.58098,
-    lng: -5.35303,
+    id: 'curated-grand-meknes-mdiq-fnideq',
+    type: 'grand',
+    name_en: "Av. Meknes Grand Taxi Stand (M'diq, Fnideq, Ceuta)",
+    name_ar: 'محطة شارع مكناس (المضيق، الفنيدق، سبتة)',
+    lat: 35.5668915,
+    lng: -5.3685148,
     corridors: [
-      { hubKey: 'martil', name_en: 'Martil', name_ar: 'مرتيل', fareMinMad: 8, fareMaxMad: 10, minutes: 14 },
       { hubKey: 'mdiq', name_en: "M'diq", name_ar: 'المضيق', fareMinMad: 10, fareMaxMad: 12, minutes: 18 },
       { hubKey: 'fnideq', name_en: 'Fnideq', name_ar: 'الفنيدق', fareMinMad: 15, fareMaxMad: 20, minutes: 35 },
-      { hubKey: 'oued_laou', name_en: 'Oued Laou', name_ar: 'واد لاو', fareMinMad: 20, fareMaxMad: 25, minutes: 45 },
-      { hubKey: 'ben_karrich', name_en: 'Dar Ben Karrich', name_ar: 'دار بن قريش', fareMinMad: 6, fareMaxMad: 8, minutes: 12 },
+      { hubKey: 'hay_bouzaghlal', name_en: 'Hay Bouzaghlal', name_ar: 'حي بوزغلال', fareMinMad: 10, fareMaxMad: 12, minutes: 20 },
+    ],
+  },
+  {
+    id: 'curated-grand-martil-baraka',
+    type: 'grand',
+    name_en: "Martil Grand Taxi Stand (Av. Haj M'hammed El Baraka)",
+    name_ar: 'محطة مرتيل (شارع الحاج محمد البركة)',
+    lat: 35.5674375,
+    lng: -5.3727031,
+    note_en: 'Passing Martil taxis also stop along Av. Hassan II (Casa Bloki) if a seat is free.',
+    note_ar: 'يمكن أيضاً الركوب من موقف شارع الحسن الثاني (كاسا بلوكي) عند مرور طاكسي به مقعد شاغر.',
+    corridors: [
+      { hubKey: 'martil', name_en: 'Martil', name_ar: 'مرتيل', fareMinMad: 8, fareMaxMad: 10, minutes: 14 },
+      { hubKey: 'martil_facultes', name_en: 'Martil (Faculties)', name_ar: 'مرتيل (الكليات)', fareMinMad: 8, fareMaxMad: 10, minutes: 14 },
+      { hubKey: 'quartier_universitaire', name_en: 'University District', name_ar: 'الحي الجامعي', fareMinMad: 7, fareMaxMad: 8, minutes: 10 },
+    ],
+  },
+  {
+    id: 'curated-grand-gare-routiere-tanger',
+    type: 'grand',
+    name_en: 'Gare Routière Grand Taxi Stand (Tangier, Chefchaouen, Larache)',
+    name_ar: 'محطة المحطة الطرقية (طنجة، شفشاون، العرائش)',
+    lat: 35.5615122,
+    lng: -5.3723028,
+    corridors: [
       { hubKey: 'ain_lahcen', name_en: 'Ain Lahcen', name_ar: 'عين الحصن', fareMinMad: 10, fareMaxMad: 12, minutes: 20 },
       { hubKey: 'khemis_anjra', name_en: 'Khemis Anjra', name_ar: 'خميس أنجرة', fareMinMad: 12, fareMaxMad: 15, minutes: 25 },
+      { hubKey: 'saddina', name_en: 'Saddina', name_ar: 'صدينة', fareMinMad: 8, fareMaxMad: 10, minutes: 16 },
+      { hubKey: 'laalaouia', name_en: 'Laalaouia', name_ar: 'العلوية', fareMinMad: 8, fareMaxMad: 10, minutes: 16 },
+      { hubKey: 'sahtriyine', name_en: 'Sahtriyine', name_ar: 'السحتريين', fareMinMad: 7, fareMaxMad: 9, minutes: 14 },
+      { hubKey: 'arbaa_beni_hassan', name_en: 'Arbaa Beni Hassan', name_ar: 'أربعاء بني حسان', fareMinMad: 12, fareMaxMad: 15, minutes: 35 },
+    ],
+  },
+  {
+    id: 'curated-grand-casablanca-ouedlaou',
+    type: 'grand',
+    name_en: 'Av. Casablanca Grand Taxi Stand (Oued Laou, Ain Zarka)',
+    name_ar: 'محطة شارع الدار البيضاء (واد لاو، عين الزرقاء)',
+    lat: 35.56912,
+    lng: -5.36285,
+    corridors: [
+      { hubKey: 'oued_laou', name_en: 'Oued Laou', name_ar: 'واد لاو', fareMinMad: 20, fareMaxMad: 25, minutes: 45 },
+      { hubKey: 'ain_zarka', name_en: 'Ain Zarka', name_ar: 'العين الزرقاء', fareMinMad: 6, fareMaxMad: 8, minutes: 15 },
+      { hubKey: 'amsa', name_en: 'Amsa', name_ar: 'أمسا', fareMinMad: 10, fareMaxMad: 12, minutes: 22 },
+      { hubKey: 'azla', name_en: 'Azla', name_ar: 'أزلا', fareMinMad: 8, fareMaxMad: 10, minutes: 18 },
+      { hubKey: 'zaouiat_sidi_kacem', name_en: 'Zaouiat Sidi Kacem', name_ar: 'زاوية سيدي قاسم', fareMinMad: 10, fareMaxMad: 12, minutes: 22 },
+    ],
+  },
+  {
+    id: 'curated-grand-mohammedv-benkarrich',
+    type: 'grand',
+    name_en: 'Av. Mohammed V Grand Taxi Stand (Dar Ben Karrich)',
+    name_ar: 'محطة شارع محمد الخامس (دار بن قريش)',
+    lat: 35.5717625,
+    lng: -5.3809219,
+    corridors: [
+      { hubKey: 'ben_karrich', name_en: 'Dar Ben Karrich', name_ar: 'دار بن قريش', fareMinMad: 6, fareMaxMad: 8, minutes: 12 },
+      { hubKey: 'zinate', name_en: 'Zinate', name_ar: 'الزينات', fareMinMad: 8, fareMaxMad: 10, minutes: 18 },
     ],
   },
   {
@@ -53,20 +108,6 @@ const CURATED_STANDS = [
     name_ar: 'موقف طاكسي الرمانة (شارع الريف)',
     lat: 35.56549,
     lng: -5.39242,
-  },
-  {
-    id: 'curated-both-ancienne-gare',
-    type: 'both',
-    name_en: 'Old Railway Station Taxi Stand',
-    name_ar: 'موقف طاكسي المحطة القديمة',
-    lat: 35.56677,
-    lng: -5.36653,
-    corridors: [
-      { hubKey: 'ben_karrich', name_en: 'Dar Ben Karrich', name_ar: 'دار بن قريش', fareMinMad: 6, fareMaxMad: 8, minutes: 12 },
-      { hubKey: 'zinate', name_en: 'Zinate', name_ar: 'الزينات', fareMinMad: 8, fareMaxMad: 10, minutes: 18 },
-      { hubKey: 'arbaa_beni_hassan', name_en: 'Arbaa Beni Hassan', name_ar: 'أربعاء بني حسان', fareMinMad: 12, fareMaxMad: 15, minutes: 35 },
-      { hubKey: 'oued_laou', name_en: 'Oued Laou', name_ar: 'واد لاو', fareMinMad: 20, fareMaxMad: 25, minutes: 45 },
-    ],
   },
   {
     id: 'curated-petit-saniat-rmel',
@@ -220,15 +261,20 @@ async function main() {
     const lng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
     if (typeof lat !== 'number' || typeof lng !== 'number') continue;
 
-    const duplicate = stands.some(
-      (existing) => haversineMeters(existing.lng, existing.lat, lng, lat) <= DEDUP_METERS,
-    );
+    const taxiType = classifyOsmTaxiType(el.tags);
+    const dedupRadius = taxiType === 'grand' ? GRAND_DEDUP_METERS : DEDUP_METERS;
+    const duplicate = stands.some((existing) => {
+      if (taxiType === 'grand' && existing.type !== 'grand' && existing.type !== 'both') {
+        return false;
+      }
+      return haversineMeters(existing.lng, existing.lat, lng, lat) <= dedupRadius;
+    });
     if (duplicate) continue;
 
     const names = extractNames(el.tags);
     stands.push({
       id: `osm-${el.type}-${el.id}`,
-      type: classifyOsmTaxiType(el.tags),
+      type: taxiType,
       name_en: names.en,
       name_ar: names.ar,
       lat: Number(lat.toFixed(6)),
